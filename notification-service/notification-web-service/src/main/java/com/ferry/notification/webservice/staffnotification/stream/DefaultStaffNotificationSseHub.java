@@ -37,7 +37,10 @@ public class DefaultStaffNotificationSseHub implements StaffNotificationSseHub{
 		String key = keyOf(tenantId, staffId);
 		SseEmitter emitter = new SseEmitter(timeout.toMillis());
 		emitter.onCompletion(() -> remove(key, emitter));
-		emitter.onTimeout(() -> remove(key, emitter));
+		emitter.onTimeout(() -> {
+			remove(key, emitter);
+			emitter.complete();
+		});
 		emitter.onError(_ -> remove(key, emitter));
 		List<SseEmitter> evicted = new CopyOnWriteArrayList<>();
 		emittersByStaff.compute(key, (_, existing) -> {
