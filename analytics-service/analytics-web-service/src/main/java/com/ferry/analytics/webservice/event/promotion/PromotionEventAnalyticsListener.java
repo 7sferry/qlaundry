@@ -46,7 +46,8 @@ public class PromotionEventAnalyticsListener implements AnalyticsListener{
 				events.add(event(record.getValue()));
 				recordIdsByEventId.computeIfAbsent(eventId, _ -> new ArrayList<>()).add(record.getId());
 			}catch(RuntimeException e){
-				log.error("Could not read promotion analytics event {} from record {}", eventId, record.getId(), e);
+				log.atError().setCause(e).log(() -> "Could not read promotion analytics event " + eventId +
+						" from record " + record.getId());
 			}
 		}
 		if(events.isEmpty()){
@@ -59,8 +60,8 @@ public class PromotionEventAnalyticsListener implements AnalyticsListener{
 			promotionEventUseCase.execute(new PromotionEventRequest(events), presenter);
 			PromotionEventResponse response = presenter.getResponse();
 			for(RejectedPromotionEvent rejected : response.rejected()){
-				log.error("Rejected promotion analytics event {} from record(s) {}: {}", rejected.eventId(),
-						recordIdsByEventId.get(rejected.eventId()), rejected.reason());
+				log.atError().log(() -> "Rejected promotion analytics event " + rejected.eventId() +
+						" from record(s) " + recordIdsByEventId.get(rejected.eventId()) + ": " + rejected.reason());
 			}
 			RecordId[] applied = response.applied().stream()
 					.map(AppliedPromotionEvent::eventId)
@@ -70,11 +71,12 @@ public class PromotionEventAnalyticsListener implements AnalyticsListener{
 			if(applied.length > 0){
 				stringRedisTemplate.opsForStream().acknowledge(streamKey, group, applied);
 			}
-			log.info("Applied {} promotion analytics event(s) from records {}..{} ({} rejected)", applied.length,
-					first, last, response.rejected().size());
+			log.atInfo().log(() -> "Applied " + applied.length + " promotion analytics event(s) from records " + first +
+					".." + last + " (" + response.rejected().size() + " rejected)");
 		}catch(RuntimeException e){
-			log.error("Failed to apply {} promotion analytics event(s) from records {}..{}; they stay pending for "
-					+ "the reclaim scheduler", events.size(), first, last, e);
+			log.atError().setCause(e).log(() -> "Failed to apply " + events.size() +
+					" promotion analytics event(s) from records " + first + ".." + last +
+					"; they stay pending for the reclaim scheduler");
 		}
 	}
 

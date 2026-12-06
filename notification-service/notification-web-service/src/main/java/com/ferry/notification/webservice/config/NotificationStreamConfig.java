@@ -3,11 +3,16 @@ package com.ferry.notification.webservice.config;
 import com.ferry.notification.core.email.forgottenpassword.ForgottenPasswordEmailUseCase;
 import com.ferry.notification.core.email.passwordchanged.PasswordChangedEmailUseCase;
 import com.ferry.notification.core.email.tenantregistration.TenantRegistrationEmailUseCase;
+import com.ferry.notification.core.staffnotification.assigned.StaffAssignedNotificationUseCase;
+import com.ferry.notification.domain.staffnotification.StaffNotificationType;
 import com.ferry.notification.domain.EmailType;
 import com.ferry.notification.webservice.email.forgottenpassword.ForgottenPasswordEmailStreamListener;
 import com.ferry.notification.webservice.email.passwordchanged.PasswordChangedEmailStreamListener;
 import com.ferry.notification.webservice.email.streamtrim.EmailStreamTrimScheduler;
 import com.ferry.notification.webservice.email.tenantregistration.TenantRegistrationEmailStreamListener;
+import com.ferry.notification.webservice.staffnotification.assigned.StaffAssignedNotificationStreamListener;
+import com.ferry.notification.webservice.staffnotification.stream.StaffNotificationPushSubscriber;
+import com.ferry.notification.webservice.staffnotification.stream.StaffNotificationSseHub;
 import com.ferry.utils.json.JsonManager;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,6 +25,8 @@ import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.data.redis.connection.stream.ReadOffset;
 import org.springframework.data.redis.connection.stream.StreamOffset;
 import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.listener.ChannelTopic;
+import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.data.redis.stream.StreamListener;
@@ -30,6 +37,7 @@ import org.springframework.data.redis.stream.StreamMessageListenerContainer.Stre
 
 import java.time.Duration;
 import java.util.List;
+import java.util.stream.Stream;
 
 /************************
  * Made by [MR Ferry™]  *
@@ -99,6 +107,53 @@ public class NotificationStreamConfig{
 		return container;
 	}
 
+	@Bean
+	StaffAssignedNotificationStreamListener staffAssignedNotificationStreamListener(StaffAssignedNotificationUseCase staffAssignedNotificationUseCase,
+	                                                                                JsonManager jsonManager,
+	                                                                                StringRedisTemplate stringRedisTemplate,
+	                                                                                @Value("${app.notification.stream.staff.key}") String streamKeyPrefix,
+	                                                                                @Value("${app.notification.stream.staff.group}") String group){
+		return new StaffAssignedNotificationStreamListener(staffAssignedNotificationUseCase, jsonManager,
+				stringRedisTemplate, streamKeyPrefix + StaffNotificationType.ORDER_STAFF_ASSIGNED.name(), group);
+	}
+
+	@Bean(destroyMethod = "stop")
+	StreamMessageListenerContainer<String, MapRecord<String, String, String>> staffNotificationListenerContainer(
+			RedisConnectionFactory redisConnectionFactory, StringRedisTemplate stringRedisTemplate,
+			StaffAssignedNotificationStreamListener staffAssignedNotificationStreamListener,
+			@Value("${app.notification.stream.staff.key}") String streamKeyPrefix,
+			@Value("${app.notification.stream.staff.group}") String group,
+			@Value("${app.notification.stream.staff.consumer}") String consumer){
+		List<String> streamKeys = List.of(streamKeyPrefix + StaffNotificationType.ORDER_STAFF_ASSIGNED.name());
+		StreamMessageListenerContainerOptions<String, MapRecord<String, String, String>> options =
+				StreamMessageListenerContainerOptions.builder()
+						.pollTimeout(Duration.ofSeconds(1))
+						.errorHandler(error -> handlePollError(error, stringRedisTemplate, streamKeys, group))
+						.build();
+		StreamMessageListenerContainer<String, MapRecord<String, String, String>> container =
+				StreamMessageListenerContainer.create(redisConnectionFactory, options);
+		subscribe(container, stringRedisTemplate, streamKeyPrefix + StaffNotificationType.ORDER_STAFF_ASSIGNED.name(),
+				group, consumer, staffAssignedNotificationStreamListener);
+		container.start();
+		return container;
+	}
+
+	@Bean
+	StaffNotificationPushSubscriber staffNotificationPushSubscriber(StaffNotificationSseHub staffNotificationSseHub,
+	                                                                JsonManager jsonManager){
+		return new StaffNotificationPushSubscriber(staffNotificationSseHub, jsonManager);
+	}
+
+	@Bean
+	RedisMessageListenerContainer staffNotificationPushListenerContainer(RedisConnectionFactory redisConnectionFactory,
+	                                                                     StaffNotificationPushSubscriber staffNotificationPushSubscriber,
+	                                                                     @Value("${app.notification.push.channel}") String channel){
+		RedisMessageListenerContainer container = new RedisMessageListenerContainer();
+		container.setConnectionFactory(redisConnectionFactory);
+		container.addMessageListener(staffNotificationPushSubscriber, new ChannelTopic(channel));
+		return container;
+	}
+
 	private void subscribe(StreamMessageListenerContainer<String, MapRecord<String, String, String>> container,
 	                       StringRedisTemplate stringRedisTemplate, String streamKey, String group, String consumer,
 	                       StreamListener<String, MapRecord<String, String, String>> listener){
@@ -115,11 +170,11 @@ public class NotificationStreamConfig{
 	private void handlePollError(Throwable error, StringRedisTemplate stringRedisTemplate, List<String> streamKeys,
 	                             String group){
 		if(error.getMessage() != null && error.getMessage().contains("NOGROUP")){
-			log.warn("Consumer group missing, recreating: {}", error.getMessage());
+			log.atWarn().log(() -> "Consumer group missing, recreating: " + error.getMessage());
 			streamKeys.forEach(streamKey -> createGroupIfAbsent(stringRedisTemplate, streamKey, group));
 			return;
 		}
-		log.warn("Stream polling failed, will retry: {}", error.getMessage());
+		log.atWarn().log(() -> "Stream polling failed, will retry: " + error.getMessage());
 	}
 
 	private void createGroupIfAbsent(StringRedisTemplate stringRedisTemplate, String streamKey, String group){
@@ -135,10 +190,13 @@ public class NotificationStreamConfig{
 	@Bean
 	EmailStreamTrimScheduler emailStreamTrimScheduler(StringRedisTemplate stringRedisTemplate,
 	                                                   @Value("${app.notification.stream.email.key}") String streamKeyPrefix,
+	                                                   @Value("${app.notification.stream.staff.key}") String staffStreamKeyPrefix,
 	                                                   @Value("${app.notification.stream.email.retention-days}") long retentionDays){
-		List<String> streamKeys = List.of(streamKeyPrefix + EmailType.TENANT_REGISTRATION.name(),
-				streamKeyPrefix + EmailType.FORGOTTEN_PASSWORD.name(),
-				streamKeyPrefix + EmailType.PASSWORD_CHANGED.name());
+		List<String> streamKeys = Stream.concat(
+				Stream.of(EmailType.TENANT_REGISTRATION, EmailType.FORGOTTEN_PASSWORD, EmailType.PASSWORD_CHANGED)
+						.map(type -> streamKeyPrefix + type.name()),
+				Stream.of(StaffNotificationType.values()).map(type -> staffStreamKeyPrefix + type.name()))
+				.toList();
 		EmailStreamTrimScheduler scheduler = new EmailStreamTrimScheduler(stringRedisTemplate, streamKeys, Duration.ofDays(retentionDays));
 		Thread.startVirtualThread(scheduler::trimOldEntries);
 		return scheduler;

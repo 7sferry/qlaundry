@@ -2,7 +2,7 @@
 
 Port **8102** · Postgres schema `notif` · Redis (streams) · SMTP
 
-Sends emails. It has **no REST API**: it consumes email jobs that [user-service](../user-service/README.md) publishes to Redis streams, renders them with Thymeleaf, sends them over SMTP and records each sent email in `email_notifications`.
+Sends emails and live staff notifications. It consumes email jobs that [user-service](../user-service/README.md) publishes to Redis streams, renders them with Thymeleaf, sends them over SMTP and records each sent email in `email_notifications`. It also consumes the staff-assignment events that [order-service](../order-service/README.md) publishes, stores one notification per staff member and pushes it to their open browser tabs over Server-Sent Events.
 
 Modules: `notification-domain`, `notification-core`, `notification-gateway`, `notification-web-service`.
 
@@ -20,11 +20,36 @@ Templates are in `notification-gateway/src/main/resources/templates/mail/`. The 
 - **Retention**: stream entries are trimmed after 7 days (`app.notification.stream.email.trim-cron`, `retention-days`). The durable record is user-service's `email_triggers` table.
 - **Privacy**: recipients are stored encrypted (AES-256-GCM, `app.crypto.*`) and never logged.
 
+## Staff notifications
+
+When staff are assigned to an order ("Start process" assigns everyone picked, including yourself; "Change staff" only the newly added people), order-service publishes an event to `notification:staff:ORDER_STAFF_ASSIGNED`. This service stores a `staff_notifications` row per staff member and pushes it live.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /notification/stream` | SSE stream for the signed-in staff member: a `ready` event on connect, a `notification` event per new notification, a keep-alive comment every 25 s |
+| `GET /notification/list?after=&before=&pageSize=` | Your notifications, newest first, cursor-paginated |
+| `GET /notification/unreadCount` | `{count}` for the bell badge |
+| `PATCH /notification/read` | Mark one as read: `{notificationId}` |
+| `PATCH /notification/readAll` | Mark all as read |
+
+- Every endpoint needs a staff access token, and the gateway serves them under `/api/notification/`.
+- **Several instances**: a stream entry is handled by one instance, which republishes it on the Redis channel `notification:staff:push`, so every instance can reach the browsers connected to it.
+- **Delivery** is at-least-once and deduplicated per `(event, staff)`. A push missed while a browser was offline shows up when it reconnects, since the client reloads the list then.
+
+| Property | Default | |
+|---|---|---|
+| `app.notification.stream.staff.key` | `notification:staff:` | must match order-service |
+| `app.notification.push.channel` | `notification:staff:push` | pub/sub fan-out channel |
+| `app.notification.sse.timeout` | `15m` | a stream is closed after this and the client reconnects |
+| `app.notification.sse.heartbeat-seconds` | `25` | keep-alive interval |
+| `app.notification.sse.max-connections-per-staff` | `5` | oldest tab is dropped beyond this |
+| `app.token.public-key` | dev key | Ed25519 public key, same as the other verify-only services |
+
 ## Setup
 
 - An SMTP server on `localhost:1025`. Mailpit is easiest: `docker run -d -p 1025:1025 -p 8025:8025 axllent/mailpit`, then read mail at http://localhost:8025.
 - The sender address is `app.mail.sender`, and SMTP settings are under `spring.mail`.
-- **Seed data**: `notification-gateway/src/main/resources/init.sql` (email types).
+- **Seed data**: `notification-gateway/src/main/resources/init.sql` (email types, staff notification types).
 - The stream prefix `app.notification.stream.email.key` (`notification:email:`) must match user-service's.
 - **Migrating an old database**: run the `ALTER`s in `notification-web-service/sql/migration.sql`, then start once with `--spring.profiles.active=backfill` to encrypt existing rows.
 

@@ -26,7 +26,8 @@ flowchart LR
     end
 
     subgraph NS["notification-service :8102"]
-        NSC["Redis Stream consumer\nno REST API"]
+        NSC["Redis Stream consumer\nemails + staff notifications"]
+        NSAPI["REST + SSE API\nstaff notifications"]
     end
 
     subgraph OS["order-service :8103"]
@@ -52,12 +53,13 @@ flowchart LR
     NG -->|"/api/order /api/service /api/invoice /api/public/invoice"| OSAPI
     NG -->|"/api/promotion"| PSAPI
     NG -->|"/api/analytics"| ASAPI
+    NG -->|"/api/notification (SSE unbuffered)"| NSAPI
     NG -->|"everything else, incl. HMR ws"| Vite
 
     USAPI --> PG
     USAPI --> Redis
     OSAPI --> PG
-    OSAPI -->|"publishes analytics events"| Redis
+    OSAPI -->|"publishes analytics + staff notification events"| Redis
     PSAPI --> PG
     PSAPI --> Redis
     OSAPI -->|"GET /internal/customer/verification"| USAPI
@@ -66,6 +68,9 @@ flowchart LR
     NSC -->|"consumes email jobs"| Redis
     NSC --> PG
     NSC --> SMTP
+    NSC -->|"PUBLISH notification:staff:push"| Redis
+    NSAPI -->|"SUBSCRIBE push channel"| Redis
+    NSAPI --> PG
     ASC -->|"consumes analytics events"| Redis
     ASC --> CH
     ASAPI --> CH
@@ -80,9 +85,12 @@ flowchart LR
   mapping `/auth/...`, `/order/...`, `/promotion/...` — and everything else,
   including HMR websockets, to the Vite dev server. Frontend and backend are
   same-origin, so there's no CORS in dev.
-- **`notification-service` has no REST endpoints and is not behind the
-  gateway.** It is a pure Redis Streams consumer — see
-  [Email flow](#email-flow-tenant-registration-example) below.
+- **`notification-service` is never called by another service.** It
+  consumes Redis Streams — see
+  [Email flow](#email-flow-tenant-registration-example) and
+  [Staff notification flow](#staff-notification-flow-sse) below. Its only
+  HTTP surface is the browser-facing `/api/notification/` API for staff
+  notifications.
 - **Shared infra, independent services.** The four Postgres-backed services
   point at the same local Postgres but own **disjoint schemas** (`users`,
   `orders`, `promotions`, `notif`) — there is no cross-service database
@@ -297,7 +305,7 @@ sequenceDiagram
 ```
 
 **Only `user-service` can mint a token.** `order-service`,
-`promotion-service` and `analytics-service` hold just the *public* half of the Ed25519 key pair
+`promotion-service`, `analytics-service` and `notification-service` hold just the *public* half of the Ed25519 key pair
 (`app.token.public-key`) and are verify-only: their JWT filters rebuild a
 principal from the claims and have no `/auth` endpoints at all. Each
 duplicates `StaffRole`/`SessionType` and its own `*AuthPrincipal` into its
@@ -642,6 +650,47 @@ sequenceDiagram
   **frontend's** origin (`/confirm-registration?tenantId=&token=`), which
   then calls back into `user-service` itself.
 - Stream listeners **never log recipients** (PII) — trigger ids only.
+
+## Staff notification flow (SSE)
+
+Assigning staff to an order notifies them live: a bubble and a bell badge
+in every open tab of each assigned staff member.
+
+```mermaid
+sequenceDiagram
+    participant OS as order-service
+    participant R as Redis
+    participant NS1 as notification-service (consumer)
+    participant NSn as every notification-service instance
+    participant B as browser
+
+    B->>NSn: GET /notification/stream (Bearer, fetch-based SSE)
+    NSn-->>B: event: ready
+    OS->>OS: assign staff + notification_events row (one transaction)
+    OS->>R: XADD notification:staff:ORDER_STAFF_ASSIGNED (afterCommit)
+    NS1->>R: consume (group "notification-service")
+    NS1->>NS1: insert staff_notifications (one per staff, dedup on event)
+    NS1->>R: PUBLISH notification:staff:push
+    NS1->>R: ack
+    R-->>NSn: message on the push channel
+    NSn-->>B: event: notification
+```
+
+- The producer side is the same outbox + sweeper as analytics, so an
+  assignment never notifies before it commits and a Redis outage only
+  delays the notification.
+- A consumer group hands each stream entry to **one** instance, but a
+  staff member's SSE connection can be on any instance. So the consumer
+  stores the rows and re-broadcasts them over Redis pub/sub, and every
+  instance writes to the connections it holds.
+- Pub/sub is fire-and-forget. A browser that was disconnected reloads the
+  list and unread count on its next `ready` event, so nothing is lost,
+  only not popped up.
+- The browser can't use `EventSource` (no `Authorization` header and the
+  token is memory-only), so `web/src/core/http/eventStream.ts` reads the
+  stream with `fetch`. The server closes streams after 15 minutes, so the
+  client reconnects with a fresh token, and nginx serves the stream
+  location unbuffered.
 
 ## OLTP → OLAP (analytics events)
 

@@ -23,33 +23,33 @@ public class OrderWebExceptionHandler{
 	@ExceptionHandler({InvalidOrderStatusException.class, InvalidOrderStateException.class,
 			UnsupportedPaymentMethodException.class, ConstraintViolationException.class})
 	ProblemDetail handleBadRequest(RuntimeException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	ProblemDetail handleUnreadableBody(HttpMessageNotReadableException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
 				"Request body is malformed or carries a value outside the accepted set");
 	}
 
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
 	ProblemDetail handleParameterMismatch(MethodArgumentTypeMismatchException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
 				"Parameter " + e.getName() + " carries a value outside the accepted set");
 	}
 
 	@ExceptionHandler(NotFoundException.class)
 	ProblemDetail handleNotFoundRequest(RuntimeException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
 	}
 
 	@ExceptionHandler({HttpClientException.class, PromotionUnavailableException.class})
 	ProblemDetail handleCustomerVerificationError(RuntimeException e){
-		log.error(e.getMessage(), e);
+		log.atError().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
 				e.getMessage());
 	}
@@ -57,19 +57,19 @@ public class OrderWebExceptionHandler{
 	@ExceptionHandler({MachineBusyException.class, OrderMachinesConflictException.class,
 			OrderStaffsConflictException.class})
 	ProblemDetail handleConflict(RuntimeException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
 	}
 
 	@ExceptionHandler(OrderForbiddenActionException.class)
 	ProblemDetail handleForbidden(OrderForbiddenActionException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
 	}
 
 	@ExceptionHandler(Throwable.class)
 	ProblemDetail handleError(Throwable e){
-		log.error(e.getMessage(), e);
+		log.atError().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Error");
 	}
 

@@ -122,9 +122,20 @@ cd order-web-service
 
 It is safe to rerun. Reconciliation queries are in [`analytics-service/analytics-gateway/sql/reconcile.md`](../analytics-service/analytics-gateway/sql/reconcile.md).
 
+## Staff notifications
+
+"Start process" (`/order/process`) and "Change staff" (`/order/assignStaffs`) write a `notification_events` row in the same transaction and publish it to the `notification:staff:ORDER_STAFF_ASSIGNED` Redis stream after commit; [notification-service](../notification-service/README.md) turns it into live notifications. Start process notifies everyone assigned, including the caller; Change staff notifies only the newly added staff. If Redis is down the change still saves and a sweeper republishes the event.
+
+| Property | Default |
+|---|---|
+| `app.notification.stream.staff.key` | `notification:staff:` |
+| `app.notification.outbox.sweep-interval-minutes` | `1` |
+| `app.notification.outbox.grace-period` | `2m` |
+| `app.notification.outbox.sweep-batch-size` | `200` |
+
 ## Setup notes
 
-- **Seed data**: `order-gateway/sql/init.sql` (statuses, priorities, payment methods/statuses, clothing types, units, categories, saga statuses, analytics lookups, machine types). Until the analytics lookups are seeded, every order write fails; until the machine types are seeded, `/machine/create` fails.
+- **Seed data**: `order-gateway/sql/init.sql` (statuses, priorities, payment methods/statuses, clothing types, units, categories, saga statuses, analytics lookups, notification lookups, machine types). Until the analytics lookups are seeded, every order write fails; until the notification lookups are seeded, start process and change staff fail; until the machine types are seeded, `/machine/create` fails.
 - **Dependencies**: user-service (`:8101`) for orders with a `customerId`, and promotion-service (`:8104`) for orders with `promoCodes`. Walk-in orders without promo codes need neither.
 - **Internal API keys**: `app.internal.user-service.api-key` and `app.internal.promotion-service.api-key`, each `order:<version>:<secret>`. The callees must have the matching digests in Redis (see the root README).
 - **Encryption**: the customer contact snapshot on each order is AES-256-GCM-encrypted (`app.crypto.*`).

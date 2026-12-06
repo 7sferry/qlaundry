@@ -43,8 +43,8 @@ public class DefaultOrderPromotionSagaSweepUseCase implements OrderPromotionSaga
 				promotionGateway.release(new PromotionReleaseHttpRequest(saga.tenantId(), saga.referenceId(),
 						OrderPromotionSagaConstant.SWEEPER_ACTOR));
 			}catch(RuntimeException e){
-				log.warn("Saga sweeper could not release promotion redemption(s) for order {} (attempt {})",
-						saga.referenceId(), saga.attempts() + 1, e);
+				log.atWarn().setCause(e).log(() -> "Saga sweeper could not release promotion redemption(s) for order " +
+						saga.referenceId() + " (attempt " + (saga.attempts() + 1) + ')');
 				gateway.recordFailure(saga.recordFailure(errorOf(e), OrderPromotionSagaConstant.SWEEPER_ACTOR));
 				failed++;
 				continue;

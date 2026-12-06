@@ -3,6 +3,9 @@ package com.ferry.order.core.order.process;
 import com.ferry.order.core.analytics.OrderAnalyticsEvent;
 import com.ferry.order.core.analytics.OrderAnalyticsPublisher;
 import com.ferry.order.core.analytics.OrderAnalyticsMessage;
+import com.ferry.order.core.notification.OrderNotificationDraft;
+import com.ferry.order.core.notification.OrderNotificationPublisher;
+import com.ferry.order.core.notification.OrderStaffAssignedMessage;
 import com.ferry.order.domain.analytics.OrderAnalyticsAggregate;
 import com.ferry.order.domain.analytics.OrderAnalyticsEventType;
 import com.ferry.order.domain.common.FullName;
@@ -15,6 +18,7 @@ import com.ferry.order.domain.machine.Machine;
 import com.ferry.order.domain.machine.MachineId;
 import com.ferry.order.domain.machine.MachineOccupancy;
 import com.ferry.order.domain.machine.MachineType;
+import com.ferry.order.domain.notification.OrderNotificationType;
 import com.ferry.order.domain.order.Order;
 import com.ferry.order.domain.order.OrderId;
 import com.ferry.order.domain.order.OrderMachine;
@@ -77,6 +81,10 @@ class DefaultOrderProcessUseCaseTest{
 	OrderAnalyticsPublisher publisher;
 	@Captor
 	ArgumentCaptor<OrderAnalyticsEvent> analyticsCaptor;
+	@Mock
+	OrderNotificationPublisher notificationPublisher;
+	@Captor
+	ArgumentCaptor<OrderNotificationDraft> notificationCaptor;
 	@InjectMocks
 	DefaultOrderProcessUseCase useCase;
 	@Mock
@@ -765,6 +773,71 @@ class DefaultOrderProcessUseCaseTest{
 			softly.then(staffsCaptor.getValue()).extracting(OrderStaff::staffId)
 					.containsExactly(OTHER_STAFF_ID, THIRD_STAFF_ID);
 			softly.then(staffsCaptor.getValue()).extracting(OrderStaff::createdBy).containsOnly(STAFF_ID);
+		});
+	}
+
+	@Test
+	void givenStaffIdsIncludingTheCaller_thenNotifiesEveryAssignedStaff(){
+		Instant now = Instant.now();
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.fullName("Siti Nurhaliza")
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		Order order = Order.builder()
+				.id(ORDER_ID)
+				.orderNumber(new OrderNumber(ORDER_NUMBER))
+				.tenantId(TENANT_ID)
+				.customerName(new FullName("teguh santoso"))
+				.customerPhone(new Phone("+6281377889900"))
+				.serviceId("01SERVICEGORDEN000000000")
+				.serviceName("Cuci Gorden")
+				.unit(ServiceUnit.KG)
+				.unitPrice(Money.of(15000L))
+				.quantity(4)
+				.weightKg(4.0)
+				.subtotal(Money.of(60000L))
+				.discount(Money.ZERO)
+				.totalPrice(Money.of(60000L))
+				.priority(OrderPriority.NORMAL)
+				.paymentMethod(PaymentMethod.CASH)
+				.paymentStatus(PaymentStatus.UNPAID)
+				.status(OrderStatus.PICKED_UP)
+				.pickupAt(now)
+				.estimatedDeliveryAt(now.plusSeconds(86400))
+				.deleted(false)
+				.createdAt(now)
+				.createdBy(STAFF_ID)
+				.updatedAt(now)
+				.updatedBy(STAFF_ID)
+				.build();
+		Set<String> staffIds = new LinkedHashSet<>(List.of(STAFF_ID, THIRD_STAFF_ID));
+		willReturn(Optional.of(order)).given(gateway)
+				.lockById(any(OrderId.class), any(TenantId.class));
+		willAnswer(invocation -> invocation.<Order>getArgument(0)).given(gateway)
+				.save(any(Order.class));
+		willAnswer(invocation -> invocation.<List<OrderStaff>>getArgument(0)).given(gateway)
+				.saveStaffs(anyList());
+
+		useCase.execute(new OrderProcessRequest(ORDER_ID, null, null, staffIds), principal, presenter);
+
+		then(notificationPublisher).should()
+				.save(notificationCaptor.capture());
+
+		OrderNotificationDraft draft = notificationCaptor.getValue();
+
+		thenSoftly(softly -> {
+			softly.then(draft.type()).isEqualTo(OrderNotificationType.ORDER_STAFF_ASSIGNED);
+			softly.then(draft.tenantId()).isEqualTo(TENANT_ID);
+			softly.then(draft.referenceId()).isEqualTo(ORDER_ID);
+			softly.then(draft.actor()).isEqualTo(STAFF_ID);
+			softly.then(draft.payload()).isInstanceOfSatisfying(OrderStaffAssignedMessage.class, message -> {
+				softly.then(message.orderNumber()).isEqualTo(ORDER_NUMBER);
+				softly.then(message.staffIds()).containsExactly(STAFF_ID, THIRD_STAFF_ID);
+				softly.then(message.assignedBy()).isEqualTo(STAFF_ID);
+				softly.then(message.assignedByName()).isEqualTo("Siti Nurhaliza");
+			});
 		});
 	}
 

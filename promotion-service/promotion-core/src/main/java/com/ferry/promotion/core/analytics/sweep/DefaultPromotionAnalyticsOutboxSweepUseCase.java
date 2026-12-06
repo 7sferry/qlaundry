@@ -32,8 +32,9 @@ public class DefaultPromotionAnalyticsOutboxSweepUseCase implements PromotionAna
 				gateway.republish(event);
 				republished++;
 			}catch(RuntimeException e){
-				log.warn("Analytics outbox sweeper could not republish event {} for {} {} (attempt {})", event.id(),
-						event.aggregate(), event.aggregateId(), event.attempts() + 1, e);
+				log.atWarn().setCause(e).log(() -> "Analytics outbox sweeper could not republish event " + event.id() +
+						" for " + event.aggregate() + ' ' + event.aggregateId() + " (attempt " +
+						(event.attempts() + 1) + ')');
 				gateway.recordFailure(event.recordFailure(errorOf(e), PromotionAnalyticsOutboxConstant.SWEEPER_ACTOR));
 				failed++;
 			}

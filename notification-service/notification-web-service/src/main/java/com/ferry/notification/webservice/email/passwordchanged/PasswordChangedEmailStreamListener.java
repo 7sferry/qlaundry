@@ -45,10 +45,11 @@ public class PasswordChangedEmailStreamListener implements StreamListener<String
 			StreamPasswordChangedEmailPresenter presenter = new StreamPasswordChangedEmailPresenter();
 			passwordChangedEmailUseCase.execute(request, presenter);
 			stringRedisTemplate.opsForStream().acknowledge(streamKey, group, record.getId());
-			log.info("Password changed email sent for trigger {} and record {}",
-					value.get(TRIGGER_ID_FIELD), record.getId());
+			log.atInfo().log(() -> "Password changed email sent for trigger " + value.get(TRIGGER_ID_FIELD) +
+					" and record " + record.getId());
 		}catch(RuntimeException e){
-			log.error("Failed to process password changed email for record {}", record.getId(), e);
+			log.atError().setCause(e).log(() -> "Failed to process password changed email for record " +
+					record.getId());
 		}
 	}
 

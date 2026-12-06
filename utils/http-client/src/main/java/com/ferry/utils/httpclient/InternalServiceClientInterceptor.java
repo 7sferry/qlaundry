@@ -36,7 +36,7 @@ class InternalServiceClientInterceptor implements ClientHttpRequestInterceptor{
 	@Override
 	public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution){
 		String traceId = getTraceId(request);
-		log.debug("sending {} {} [trace={}]", request.getMethod(), request.getURI(), traceId);
+		log.atDebug().log(() -> "sending " + request.getMethod() + ' ' + request.getURI() + " [trace=" + traceId + ']');
 		HttpRequest currentRequest = request;
 		byte[] currentBody = body;
 		int redirects = 0;
@@ -45,8 +45,10 @@ class InternalServiceClientInterceptor implements ClientHttpRequestInterceptor{
 				HttpStatusCode status = response.getStatusCode();
 				if(status.is2xxSuccessful()){
 					if(redirects > 0){
-						log.debug("received {} from {} after {} redirect(s) [trace={}]", status.value(),
-								currentRequest.getURI(), redirects, traceId);
+						HttpRequest receivedRequest = currentRequest;
+						int followed = redirects;
+						log.atDebug().log(() -> "received " + status.value() + " from " + receivedRequest.getURI() +
+								" after " + followed + " redirect(s) [trace=" + traceId + ']');
 					}
 					return new BufferedClientHttpResponse(status, response.getStatusText(), response.getHeaders(),
 							response.getBody().readAllBytes());
@@ -125,11 +127,12 @@ class InternalServiceClientInterceptor implements ClientHttpRequestInterceptor{
 	                            String traceId){
 		HttpHeaders headers = HttpHeaders.copyOf(current.getHeaders());
 		if(sameOrigin(current.getURI(), target)){
-			log.debug("following {} redirect to {} [trace={}]", status.value(), target, traceId);
+			log.atDebug().log(() -> "following " + status.value() + " redirect to " + target + " [trace=" + traceId +
+					']');
 		}else{
 			CREDENTIAL_HEADERS.forEach(headers::remove);
-			log.warn("redirect from {} to {} leaves the origin, credentials dropped [trace={}]", current.getURI(), target,
-					traceId);
+			log.atWarn().log(() -> "redirect from " + current.getURI() + " to " + target +
+					" leaves the origin, credentials dropped [trace=" + traceId + ']');
 		}
 		if(switchToGet){
 			headers.remove(HttpHeaders.CONTENT_TYPE);
@@ -170,7 +173,7 @@ class InternalServiceClientInterceptor implements ClientHttpRequestInterceptor{
 			return new HttpClientException("Request to " + request.getURI() + " was interrupted [trace=" + traceId + ']',
 					-1, traceId, e);
 		}
-		log.warn("request to {} is unreachable [trace={}]", request.getURI(), traceId);
+		log.atWarn().log(() -> "request to " + request.getURI() + " is unreachable [trace=" + traceId + ']');
 		return new HttpClientException("Request to " + request.getURI() + " is unreachable [trace=" + traceId + ']',
 				-1, traceId, e);
 	}

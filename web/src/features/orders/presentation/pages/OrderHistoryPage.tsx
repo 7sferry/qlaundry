@@ -4,7 +4,7 @@
  ************************/
 
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {useNavigate} from 'react-router-dom';
+import {useNavigate, useSearchParams} from 'react-router-dom';
 import {FileText, MoreHorizontal, Package, PackagePlus, Search, Users, WashingMachine, X,} from 'lucide-react';
 import {
 	Badge,
@@ -136,6 +136,24 @@ export default function OrderHistoryPage() {
 		setSortBy(by);
 		setSortDir(dir);
 	}, []);
+
+	const [searchParams, setSearchParams] = useSearchParams();
+	const linkedOrderId = searchParams.get('orderId');
+	const lastLinkedOrderId = useRef<string | null>(null);
+	useEffect(() => {
+		if (!linkedOrderId || lastLinkedOrderId.current === linkedOrderId) return;
+		lastLinkedOrderId.current = linkedOrderId;
+		loadOrder(linkedOrderId)
+				.then(setSelectedOrder)
+				.catch((err) => toast.error(err instanceof Error ? err.message : 'Failed to load order details.'))
+				.finally(() => {
+					lastLinkedOrderId.current = null;
+					setSearchParams((params) => {
+						params.delete('orderId');
+						return params;
+					}, {replace: true});
+				});
+	}, [linkedOrderId, loadOrder, setSearchParams, toast]);
 
 	if (loading && orders.length === 0) return <Loading label="Loading orders…"/>;
 

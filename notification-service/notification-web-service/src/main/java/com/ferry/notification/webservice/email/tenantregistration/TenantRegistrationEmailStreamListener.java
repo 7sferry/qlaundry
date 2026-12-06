@@ -41,10 +41,11 @@ public class TenantRegistrationEmailStreamListener implements StreamListener<Str
 			StreamTenantRegistrationEmailPresenter presenter = new StreamTenantRegistrationEmailPresenter();
 			tenantRegistrationEmailUseCase.execute(request, presenter);
 			stringRedisTemplate.opsForStream().acknowledge(streamKey, group, record.getId());
-			log.info("Tenant registration email sent for trigger {} and record {}",
-					value.get(TRIGGER_ID_FIELD), record.getId());
+			log.atInfo().log(() -> "Tenant registration email sent for trigger " + value.get(TRIGGER_ID_FIELD) +
+					" and record " + record.getId());
 		}catch(RuntimeException e){
-			log.error("Failed to process tenant registration email for record {}", record.getId(), e);
+			log.atError().setCause(e).log(() -> "Failed to process tenant registration email for record " +
+					record.getId());
 		}
 	}
 

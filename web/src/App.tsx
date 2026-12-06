@@ -25,6 +25,7 @@ import TenantSettingsPage from '@/features/tenant/presentation/pages/TenantSetti
 import Sidebar from '@/shared/components/Sidebar';
 import Topbar from '@/shared/components/Topbar';
 import {AuthProvider} from "@/features/auth/presentation/AuthContextProvider";
+import NotificationProvider from '@/features/notifications/presentation/NotificationProvider';
 
 function ProtectedLayout() {
   const {isAuthenticated, isLoading} = useAuth();
@@ -40,15 +41,17 @@ function ProtectedLayout() {
   if (!isAuthenticated) return <Navigate to="/login" replace/>;
 
   return (
-      <div className="app-shell">
-        <Sidebar/>
-        <main className="app-main">
-          <Topbar/>
-          <div className="app-content">
-            <Outlet/>
-          </div>
-        </main>
-      </div>
+      <NotificationProvider>
+        <div className="app-shell">
+          <Sidebar/>
+          <main className="app-main">
+            <Topbar/>
+            <div className="app-content">
+              <Outlet/>
+            </div>
+          </main>
+        </div>
+      </NotificationProvider>
   );
 }
 

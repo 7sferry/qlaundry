@@ -23,8 +23,8 @@ public class OrderPromotionSagaScheduler{
 	public void sweep(){
 		OrderPromotionSagaSweepResponse response = orderPromotionSagaSweepUseCase.execute();
 		if(!response.isEmpty()){
-			log.info("Promotion saga sweep: {} committed, {} released, {} still failing", response.committed(),
-					response.released(), response.failed());
+			log.atInfo().log(() -> "Promotion saga sweep: " + response.committed() + " committed, " +
+					response.released() + " released, " + response.failed() + " still failing");
 		}
 	}
 

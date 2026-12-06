@@ -43,7 +43,7 @@ class DefaultHttpRequestExecutor implements HttpRequestExecutor{
 			}
 			return read(response.body(), responseType);
 		}catch(IOException e){
-			log.warn("request to {} is unreachable [trace={}]", request.uri(), traceId);
+			log.atWarn().log(() -> "request to " + request.uri() + " is unreachable [trace=" + traceId + ']');
 			throw new HttpClientException("Request to " + request.uri() + " is unreachable [trace=" + traceId + ']',
 					-1, traceId, e);
 		}catch(InterruptedException e){

@@ -5,6 +5,10 @@ import com.ferry.order.core.analytics.backfill.*;
 import com.ferry.order.core.analytics.sweep.OrderAnalyticsOutboxSweepGateway;
 import com.ferry.order.core.analytics.sweep.OrderAnalyticsOutboxSweepUseCase;
 import com.ferry.order.core.analytics.sweep.DefaultOrderAnalyticsOutboxSweepUseCase;
+import com.ferry.order.core.notification.OrderNotificationPublisher;
+import com.ferry.order.core.notification.sweep.DefaultOrderNotificationOutboxSweepUseCase;
+import com.ferry.order.core.notification.sweep.OrderNotificationOutboxSweepGateway;
+import com.ferry.order.core.notification.sweep.OrderNotificationOutboxSweepUseCase;
 import com.ferry.order.core.invoice.link.DefaultInvoiceLinkUseCase;
 import com.ferry.order.core.invoice.link.InvoiceLinkUseCase;
 import com.ferry.order.core.invoice.pdf.DefaultInvoicePdfUseCase;
@@ -77,6 +81,11 @@ import com.ferry.order.core.service.update.LaundryServiceUpdateGateway;
 import com.ferry.order.core.service.update.LaundryServiceUpdateUseCase;
 import com.ferry.order.gateway.analytics.*;
 import com.ferry.order.gateway.analytics.repository.OrderAnalyticsEventJpaRepository;
+import com.ferry.order.gateway.notification.DefaultOrderNotificationStreamWriter;
+import com.ferry.order.gateway.notification.JpaOrderNotificationOutboxSweepGateway;
+import com.ferry.order.gateway.notification.OrderNotificationStreamWriter;
+import com.ferry.order.gateway.notification.RedisOrderNotificationPublisher;
+import com.ferry.order.gateway.notification.repository.OrderNotificationEventJpaRepository;
 import com.ferry.order.gateway.customer.HttpOrderCustomerGateway;
 import com.ferry.order.gateway.invoice.HtmlInvoiceComposer;
 import com.ferry.order.gateway.invoice.JpaInvoicePdfGateway;
@@ -93,6 +102,7 @@ import com.ferry.order.gateway.service.JpaLaundryServiceListGateway;
 import com.ferry.order.gateway.service.JpaLaundryServiceUpdateGateway;
 import com.ferry.order.gateway.service.repository.LaundryServiceJpaRepository;
 import com.ferry.order.webservice.analytics.sweep.OrderAnalyticsOutboxScheduler;
+import com.ferry.order.webservice.notification.sweep.OrderNotificationOutboxScheduler;
 import com.ferry.order.webservice.order.saga.OrderPromotionSagaScheduler;
 import com.ferry.promotion.client.PromotionServiceClient;
 import com.ferry.user.client.UserServiceClient;
@@ -424,8 +434,9 @@ public class OrderWebConfig{
 
 	@Bean
 	OrderProcessUseCase orderProcessUseCase(OrderProcessGateway orderProcessGateway,
-	                                        OrderAnalyticsPublisher analyticsEventPublisher){
-		return new DefaultOrderProcessUseCase(orderProcessGateway, analyticsEventPublisher);
+	                                        OrderAnalyticsPublisher analyticsEventPublisher,
+	                                        OrderNotificationPublisher notificationPublisher){
+		return new DefaultOrderProcessUseCase(orderProcessGateway, analyticsEventPublisher, notificationPublisher);
 	}
 
 	@Bean
@@ -452,8 +463,9 @@ public class OrderWebConfig{
 	}
 
 	@Bean
-	OrderAssignStaffsUseCase orderAssignStaffsUseCase(OrderAssignStaffsGateway orderAssignStaffsGateway){
-		return new DefaultOrderAssignStaffsUseCase(orderAssignStaffsGateway);
+	OrderAssignStaffsUseCase orderAssignStaffsUseCase(OrderAssignStaffsGateway orderAssignStaffsGateway,
+	                                                  OrderNotificationPublisher notificationPublisher){
+		return new DefaultOrderAssignStaffsUseCase(orderAssignStaffsGateway, notificationPublisher);
 	}
 
 	@Bean
@@ -579,6 +591,48 @@ public class OrderWebConfig{
 	}
 
 	@Bean
+	OrderNotificationStreamWriter notificationStreamWriter(StringRedisTemplate stringRedisTemplate,
+	                                                       OrderNotificationEventJpaRepository notificationEventJpaRepository,
+	                                                       PlatformTransactionManager transactionManager,
+	                                                       @Value("${app.notification.stream.staff.key}") String streamKeyPrefix){
+		return new DefaultOrderNotificationStreamWriter(stringRedisTemplate, notificationEventJpaRepository,
+				transactionManager, streamKeyPrefix);
+	}
+
+	@Bean
+	OrderNotificationPublisher notificationPublisher(OrderNotificationEventJpaRepository notificationEventJpaRepository,
+	                                                 OrderNotificationStreamWriter notificationStreamWriter,
+	                                                 IdGenerator idGenerator,
+	                                                 JsonManager jsonManager,
+	                                                 PlatformTransactionManager transactionManager){
+		return new RedisOrderNotificationPublisher(notificationEventJpaRepository, notificationStreamWriter, idGenerator,
+				jsonManager, transactionManager);
+	}
+
+	@Bean
+	OrderNotificationOutboxSweepGateway notificationOutboxSweepGateway(OrderNotificationEventJpaRepository notificationEventJpaRepository,
+	                                                                   OrderNotificationStreamWriter notificationStreamWriter,
+	                                                                   PlatformTransactionManager transactionManager){
+		return new JpaOrderNotificationOutboxSweepGateway(notificationEventJpaRepository, notificationStreamWriter,
+				transactionManager);
+	}
+
+	@Bean
+	OrderNotificationOutboxSweepUseCase notificationOutboxSweepUseCase(OrderNotificationOutboxSweepGateway notificationOutboxSweepGateway,
+	                                                                   @Value("${app.notification.outbox.grace-period}") Duration gracePeriod,
+	                                                                   @Value("${app.notification.outbox.sweep-batch-size}") int sweepBatchSize){
+		return new DefaultOrderNotificationOutboxSweepUseCase(notificationOutboxSweepGateway, gracePeriod, sweepBatchSize);
+	}
+
+	@Bean
+	@Lazy(false)
+	OrderNotificationOutboxScheduler notificationOutboxScheduler(OrderNotificationOutboxSweepUseCase notificationOutboxSweepUseCase){
+		OrderNotificationOutboxScheduler scheduler = new OrderNotificationOutboxScheduler(notificationOutboxSweepUseCase);
+		Thread.startVirtualThread(scheduler::sweep);
+		return scheduler;
+	}
+
+	@Bean
 	OrderAnalyticsBackfillGateway analyticsBackfillGateway(OrderJpaRepository orderJpaRepository,
 	                                                       OrderItemJpaRepository orderItemJpaRepository,
 	                                                       OrderPromotionJpaRepository orderPromotionJpaRepository,
@@ -601,8 +655,8 @@ public class OrderWebConfig{
 	                                          @Value("${app.analytics.backfill.tenant-id:}") String tenantId){
 		return _ -> {
 			OrderAnalyticsBackfillResponse response = analyticsBackfillUseCase.execute(new OrderAnalyticsBackfillRequest(tenantId));
-			log.info("Analytics backfill done: {} laundry service(s), {} order(s) published", response.services(),
-					response.orders());
+			log.atInfo().log(() -> "Analytics backfill done: " + response.services() + " laundry service(s), " +
+					response.orders() + " order(s) published");
 		};
 	}
 

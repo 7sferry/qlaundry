@@ -78,7 +78,8 @@ public class RedisUserEmailPublisher implements UserEmailPublisher{
 		try{
 			stringRedisTemplate.opsForStream().add(StreamRecords.newRecord().in(stream).ofStrings(fields));
 		}catch(RuntimeException e){
-			log.warn("Failed to publish email trigger {} to stream {}", trigger.id(), stream, e);
+			log.atWarn().setCause(e).log(() -> "Failed to publish email trigger " + trigger.id() + " to stream " +
+					stream);
 			return;
 		}
 		Thread.ofVirtual().start(() -> markPublished(trigger.id()));

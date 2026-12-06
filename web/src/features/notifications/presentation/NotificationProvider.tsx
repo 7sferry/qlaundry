@@ -1,0 +1,152 @@
+/************************
+ * Made by [MR Ferry™]  *
+ * on Desember 2026     *
+ ************************/
+
+import {type FC, type ReactNode, useCallback, useEffect, useRef, useState} from 'react';
+import {useNavigate} from 'react-router-dom';
+import {useToast} from '@/core/ui';
+import {HttpError} from '@/core/http/HttpError';
+import {NOTIFICATION_PAGE_SIZE, type StaffNotification} from '../domain/Notification';
+import {notificationUseCases} from '../application/NotificationUseCases';
+import {notificationRepository} from '../infrastructure/NotificationRepositoryImpl';
+import {NotificationContext} from './notificationContext';
+import NotificationBubbles from './components/NotificationBubbles';
+
+const useCases = notificationUseCases(notificationRepository);
+
+const BUBBLE_LIFETIME_MS = 6000;
+const RETRY_BASE_MS = 1000;
+const RETRY_MAX_MS = 30000;
+
+function wait(ms: number, signal: AbortSignal): Promise<void> {
+	return new Promise((resolve) => {
+		const timer = setTimeout(resolve, ms);
+		signal.addEventListener('abort', () => {
+			clearTimeout(timer);
+			resolve();
+		}, {once: true});
+	});
+}
+
+const NotificationProvider: FC<{ children: ReactNode }> = ({children}) => {
+	const navigate = useNavigate();
+	const toast = useToast();
+	const [notifications, setNotifications] = useState<StaffNotification[]>([]);
+	const [nextCursor, setNextCursor] = useState<string | null>(null);
+	const [unreadCount, setUnreadCount] = useState(0);
+	const [loading, setLoading] = useState(true);
+	const [loadingMore, setLoadingMore] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const [bubbles, setBubbles] = useState<StaffNotification[]>([]);
+	const bubbleTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+	const readIds = useRef(new Set<string>());
+
+	const dismissBubble = useCallback((notificationId: string) => {
+		clearTimeout(bubbleTimers.current.get(notificationId));
+		bubbleTimers.current.delete(notificationId);
+		setBubbles((prev) => prev.filter((bubble) => bubble.id !== notificationId));
+	}, []);
+
+	const refreshSnapshot = useCallback(() => {
+		Promise.all([useCases.listNotifications({pageSize: NOTIFICATION_PAGE_SIZE}), useCases.getUnreadCount()])
+				.then(([page, count]) => {
+					setNotifications(page.items);
+					setNextCursor(page.nextCursor);
+					setUnreadCount(count);
+					setError(null);
+				})
+				.catch((err) => setError(err instanceof Error ? err.message : 'Failed to load notifications.'))
+				.finally(() => setLoading(false));
+	}, []);
+
+	const receive = useCallback((notification: StaffNotification) => {
+		setNotifications((prev) => prev.some((n) => n.id === notification.id) ? prev : [notification, ...prev]);
+		if (!notification.read) setUnreadCount((count) => count + 1);
+		setBubbles((prev) => [...prev, notification]);
+		bubbleTimers.current.set(notification.id,
+				setTimeout(() => dismissBubble(notification.id), BUBBLE_LIFETIME_MS));
+	}, [dismissBubble]);
+
+	useEffect(() => {
+		const controller = new AbortController();
+		const timers = bubbleTimers.current;
+		const run = async () => {
+			let attempt = 0;
+			while (!controller.signal.aborted) {
+				try {
+					await useCases.subscribe({
+						onOpen: () => {
+							attempt = 0;
+							refreshSnapshot();
+						},
+						onNotification: receive,
+					}, controller.signal);
+				} catch (err) {
+					if (controller.signal.aborted) return;
+					if (err instanceof HttpError && err.status === 401) return;
+					setLoading(false);
+					setError(err instanceof Error ? err.message : 'Notifications are unavailable.');
+				}
+				await wait(Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** attempt), controller.signal);
+				attempt += 1;
+			}
+		};
+		void run();
+		return () => {
+			controller.abort();
+			timers.forEach(clearTimeout);
+			timers.clear();
+		};
+	}, [refreshSnapshot, receive]);
+
+	const openNotification = useCallback((notification: StaffNotification) => {
+		dismissBubble(notification.id);
+		navigate(`/orders/history?orderId=${encodeURIComponent(notification.orderId)}`);
+		if (notification.read || readIds.current.has(notification.id)) return;
+		readIds.current.add(notification.id);
+		setNotifications((prev) => prev.map((n) => n.id === notification.id ? {...n, read: true} : n));
+		setUnreadCount((count) => Math.max(0, count - 1));
+		useCases.markRead(notification.id).catch((err) => {
+			readIds.current.delete(notification.id);
+			toast.error(err instanceof Error ? err.message : 'Failed to mark the notification as read.');
+			refreshSnapshot();
+		});
+	}, [dismissBubble, navigate, refreshSnapshot, toast]);
+
+	const markAllRead = useCallback(async () => {
+		try {
+			await useCases.markAllRead();
+			setNotifications((prev) => prev.map((n) => n.read ? n : {...n, read: true}));
+			setUnreadCount(0);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : 'Failed to mark notifications as read.');
+		}
+	}, [toast]);
+
+	const loadMore = useCallback(async () => {
+		if (!nextCursor) return;
+		setLoadingMore(true);
+		try {
+			const page = await useCases.listNotifications({after: nextCursor, pageSize: NOTIFICATION_PAGE_SIZE});
+			setNotifications((prev) => [...prev, ...page.items.filter((item) => !prev.some((n) => n.id === item.id))]);
+			setNextCursor(page.nextCursor);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : 'Failed to load more notifications.');
+		} finally {
+			setLoadingMore(false);
+		}
+	}, [nextCursor, toast]);
+
+	return (
+			<NotificationContext.Provider value={{
+				notifications, unreadCount, hasMore: nextCursor !== null, loading, loadingMore, error, bubbles,
+				loadMore, markAllRead, openNotification, dismissBubble,
+			}}>
+				{children}
+				<NotificationBubbles/>
+			</NotificationContext.Provider>
+	);
+};
+
+export default NotificationProvider;

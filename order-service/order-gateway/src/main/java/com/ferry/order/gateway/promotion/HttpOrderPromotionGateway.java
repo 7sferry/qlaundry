@@ -59,8 +59,9 @@ public class HttpOrderPromotionGateway implements OrderPromotionGateway{
 				try{
 					transitionFromPending(saga);
 				}catch(RuntimeException e){
-					log.warn("Order {} committed but its promotion saga could not be marked {}; the saga sweeper will",
-							saga.referenceId(), saga.status(), e);
+					log.atWarn().setCause(e).log(() -> "Order " + saga.referenceId() +
+							" committed but its promotion saga could not be marked " + saga.status() +
+							"; the saga sweeper will");
 				}
 			}
 		});

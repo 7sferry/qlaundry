@@ -23,27 +23,27 @@ public class AnalyticsWebExceptionHandler{
 
 	@ExceptionHandler({InvalidAnalyticStateException.class, ConstraintViolationException.class})
 	ProblemDetail handleBadRequest(RuntimeException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	ProblemDetail handleUnreadableBody(HttpMessageNotReadableException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
 				"Request body is malformed or carries a value outside the accepted set");
 	}
 
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
 	ProblemDetail handleParameterMismatch(MethodArgumentTypeMismatchException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
 				"Parameter " + e.getName() + " carries a value outside the accepted set");
 	}
 
 	@ExceptionHandler(BindException.class)
 	ProblemDetail handleBinding(BindException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		String field = e.getFieldError() == null ? "request" : e.getFieldError().getField();
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
 				"Parameter " + field + " carries a value outside the accepted set");
@@ -51,14 +51,14 @@ public class AnalyticsWebExceptionHandler{
 
 	@ExceptionHandler(AnalyticsStoreException.class)
 	ProblemDetail handleStoreUnavailable(AnalyticsStoreException e){
-		log.error(e.getMessage(), e);
+		log.atError().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
 				"Analytics are unavailable. Please try again.");
 	}
 
 	@ExceptionHandler(Throwable.class)
 	ProblemDetail handleError(Throwable e){
-		log.error(e.getMessage(), e);
+		log.atError().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Error");
 	}
 

@@ -240,7 +240,7 @@ public class PromotionWebConfig{
 	                                          @Value("${app.analytics.backfill.tenant-id:}") String tenantId){
 		return _ -> {
 			PromotionAnalyticsBackfillResponse response = analyticsBackfillUseCase.execute(new PromotionAnalyticsBackfillRequest(tenantId));
-			log.info("Analytics backfill done: {} promotion(s) published", response.promotions());
+			log.atInfo().log(() -> "Analytics backfill done: " + response.promotions() + " promotion(s) published");
 		};
 	}
 

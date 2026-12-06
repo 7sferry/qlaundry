@@ -62,5 +62,22 @@ app:
         group: notification-service
         consumer: notification-web-service-1
         retention-days: 7
-        # daily XTRIM MINID cron for both email streams (see EmailStreamTrimScheduler)
+        # daily XTRIM MINID cron for the email streams and the staff notification streams (see EmailStreamTrimScheduler)
         trim-cron: '0 30 3 * * *'
+      staff:
+        # must match order-service's app.notification.stream.staff.key; full stream name is key + TYPE
+        key: 'notification:staff:'
+        group: notification-service
+        consumer: notification-web-service-1
+    push:
+      # Redis pub/sub channel every instance listens on, so a notification reaches the instance holding the staff's
+      # SSE connection whichever instance consumed the stream entry
+      channel: 'notification:staff:push'
+    sse:
+      # an open stream is closed after this long; the browser reconnects with a fresh access token
+      timeout: 15m
+      heartbeat-seconds: 25
+      max-connections-per-staff: 5
+  token:
+    # the public half of user-service's Ed25519 key pair — this service only verifies access tokens
+    public-key: "MCowBQYDK2VwAyEAewlqN7GKlxKGgyXUobhnMF+76ytxBpSKYX+r3bYMaVM="

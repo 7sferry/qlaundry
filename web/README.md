@@ -35,6 +35,8 @@ Aplikasi web QLaundry untuk mengelola order, pelanggan, layanan, promo, staf, da
 | `/settings` | Your own account |
 | `/tenant-settings` | Business name, description and time zone (super-staff only) |
 
+On every signed-in page, the topbar bell shows unread staff notifications ("X assigned you to order …"), and new ones pop up bottom-left for a few seconds. Both come live over Server-Sent Events, and clicking one opens the order on `/orders/history`.
+
 All UI text is Indonesian; money is IDR (`formatCurrency`, `id-ID` locale).
 
 ## Architecture
@@ -48,12 +50,12 @@ src/
 │   ├── auth/         in-memory token store, session events
 │   ├── config/       env.ts — typed env access (never read import.meta.env elsewhere)
 │   ├── hooks/        shared hooks (useOnceEffect, usePaginatedList, …)
-│   ├── http/         httpClient (get/post/put/patch/delete, token refresh, HttpError)
+│   ├── http/         httpClient (get/post/put/patch/delete, token refresh, HttpError), eventStream (authenticated SSE)
 │   ├── pagination/   cursor pagination types (after/before, pageSize)
 │   ├── theme/        ThemeProvider, useTheme
 │   ├── ui/           shared components (Button, Card, Modal, Drawer, PhoneInput, Toast, …)
 │   └── utils/        format.ts, openUrlInNewTab.ts
-├── features/         auth · customers · dashboard · machines · orders · promotions · reports · services · staff · tenant
+├── features/         auth · customers · dashboard · machines · notifications · orders · promotions · reports · services · staff · tenant
 └── shared/components Sidebar, Topbar
 ```
 

@@ -46,7 +46,8 @@ public class AnalyticsPelReclaimScheduler{
 			try{
 				reclaim(streamKey, listener);
 			}catch(RuntimeException e){
-				log.warn("Could not reclaim pending entries of stream {}: {}", streamKey, e.getMessage());
+				log.atWarn().log(() -> "Could not reclaim pending entries of stream " + streamKey + ": " +
+						e.getMessage());
 			}
 		});
 	}
@@ -87,9 +88,9 @@ public class AnalyticsPelReclaimScheduler{
 		String deadLetterStream = streamKey + AnalyticsStreamConstant.DLQ_SUFFIX;
 		streams.add(StreamRecords.newRecord().in(deadLetterStream).ofStrings(fields));
 		streams.acknowledge(streamKey, group, message.getId());
-		log.error("Moved analytics event {} (record {}) from {} to {} after {} deliveries",
-				fields.get(AnalyticsStreamConstant.EVENT_ID_FIELD), message.getIdAsString(), streamKey,
-				deadLetterStream, message.getTotalDeliveryCount());
+		log.atError().log(() -> "Moved analytics event " + fields.get(AnalyticsStreamConstant.EVENT_ID_FIELD) +
+				" (record " + message.getIdAsString() + ") from " + streamKey + " to " + deadLetterStream + " after " +
+				message.getTotalDeliveryCount() + " deliveries");
 	}
 
 	private static Map<String, String> asStrings(Map<Object, Object> value){

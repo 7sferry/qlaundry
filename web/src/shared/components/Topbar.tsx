@@ -5,6 +5,7 @@
 
 import type {FC} from 'react';
 import {useLocation} from 'react-router-dom';
+import NotificationBell from '@/features/notifications/presentation/components/NotificationBell';
 
 const PATH_TITLES: Record<string, string> = {
 	'/dashboard': 'Dashboard',
@@ -34,6 +35,7 @@ const Topbar: FC = () => {
 					<small>{DATE_STR}</small>
 					<strong>{title}</strong>
 				</div>
+				<NotificationBell/>
 			</div>
 	);
 };

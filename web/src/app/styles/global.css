@@ -331,6 +331,182 @@ button.user-chip--trigger:hover {
     color: var(--text-muted);
 }
 
+/* ── Notification bell ── */
+.notification-bell {
+    position: relative;
+}
+
+.notification-bell__trigger {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background var(--transition), color var(--transition);
+}
+
+.notification-bell__trigger:hover,
+.notification-bell__trigger[aria-expanded='true'] {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.notification-bell__badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--danger);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    box-shadow: 0 0 0 2px var(--bg-elevated);
+}
+
+.notification-panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 360px;
+    max-width: calc(100vw - 32px);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: fade-in .15s ease;
+}
+
+.notification-panel__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-light);
+    font-size: 14px;
+}
+
+.notification-panel__mark-all,
+.notification-panel__more {
+    background: none;
+    border: none;
+    color: var(--brand-strong);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.notification-panel__mark-all:disabled,
+.notification-panel__more:disabled {
+    color: var(--text-faint);
+    cursor: default;
+}
+
+.notification-panel__list {
+    max-height: 420px;
+    overflow-y: auto;
+    padding: 6px;
+    display: grid;
+    gap: 2px;
+}
+
+.notification-panel__empty {
+    padding: 28px 12px;
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 13px;
+}
+
+.notification-panel__more {
+    padding: 10px;
+    border-top: 1px solid var(--border-light);
+}
+
+.notification-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    padding: 10px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--transition);
+}
+
+.notification-item:hover {
+    background: var(--surface-2);
+}
+
+.notification-item--unread {
+    background: var(--accent-soft);
+    color: var(--text);
+}
+
+.notification-item--unread:hover {
+    background: var(--accent-soft);
+    filter: brightness(1.05);
+}
+
+.notification-item__icon,
+.notification-bubble__icon {
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--brand-strong);
+}
+
+.notification-item__body,
+.notification-bubble__text {
+    flex: 1;
+    display: grid;
+    gap: 3px;
+    line-height: 1.4;
+}
+
+.notification-item__body small,
+.notification-bubble__text small {
+    color: var(--text-faint);
+    font-size: 11px;
+}
+
+.notification-item--unread .notification-item__body small {
+    color: var(--brand-strong);
+    font-weight: 600;
+}
+
+.notification-item__dot {
+    flex-shrink: 0;
+    width: 9px;
+    height: 9px;
+    margin-top: 12px;
+    border-radius: 50%;
+    background: var(--brand-strong);
+}
+
 /* ── User chip ── */
 .user-chip {
     display: flex;
@@ -916,6 +1092,77 @@ button.user-chip--trigger:hover {
 
 .toast__dismiss:hover {
     opacity: 1;
+}
+
+/* ── Notification bubbles ── */
+.notification-bubbles {
+    position: fixed;
+    left: 20px;
+    bottom: 20px;
+    z-index: 9998;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: none;
+}
+
+.notification-bubble {
+    display: flex;
+    align-items: flex-start;
+    width: 340px;
+    max-width: calc(100vw - 40px);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    pointer-events: all;
+    animation: notification-bubble-in .25s ease, notification-bubble-out .6s ease 5.4s forwards;
+}
+
+.notification-bubble__body {
+    flex: 1;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 4px 12px 12px;
+    border: none;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.notification-bubble__dismiss {
+    background: none;
+    border: none;
+    color: var(--text-faint);
+    padding: 10px;
+    cursor: pointer;
+    display: flex;
+}
+
+.notification-bubble__dismiss:hover {
+    color: var(--text);
+}
+
+@keyframes notification-bubble-in {
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes notification-bubble-out {
+    to {
+        opacity: 0;
+        transform: translateY(8px);
+    }
 }
 
 /* ── Modal ── */

@@ -60,16 +60,16 @@ public class RedisUserAnalyticsPublisher implements UserAnalyticsPublisher{
 		try{
 			analyticsStreamWriter.append(event);
 		}catch(RuntimeException e){
-			log.warn("Failed to publish analytics event {} to stream {}; the outbox sweeper will retry", event.id(),
-					analyticsStreamWriter.streamOf(event), e);
+			log.atWarn().setCause(e).log(() -> "Failed to publish analytics event " + event.id() + " to stream " +
+					analyticsStreamWriter.streamOf(event) + "; the outbox sweeper will retry");
 			return;
 		}
 		Thread.ofVirtual().start(() -> {
 			try{
 				analyticsStreamWriter.markPublished(event, event.createdBy());
 			}catch(RuntimeException e){
-				log.warn("Analytics event {} reached the stream but could not be marked published; the sweeper will "
-						+ "republish it harmlessly", event.id(), e);
+				log.atWarn().setCause(e).log(() -> "Analytics event " + event.id() + " reached the stream but could " +
+						"not be marked published; the sweeper will republish it harmlessly");
 			}
 		});
 	}

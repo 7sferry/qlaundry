@@ -30,7 +30,7 @@ public class AnalyticsStreamTrimScheduler{
 			try{
 				trim(streamKey, minId);
 			}catch(RuntimeException e){
-				log.warn("Could not trim stream {}: {}", streamKey, e.getMessage());
+				log.atWarn().log(() -> "Could not trim stream " + streamKey + ": " + e.getMessage());
 			}
 		});
 	}

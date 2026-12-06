@@ -111,8 +111,8 @@ public class DefaultOrderCreateUseCase implements OrderCreateUseCase{
 			promotionGateway.release(release);
 			promotionGateway.markSagaReleased(saga.release(principal.userId()));
 		}catch(RuntimeException e){
-			log.error("Failed to release promotion redemption(s) claimed for order {}; the saga sweeper will retry",
-					saga.referenceId(), e);
+			log.atError().setCause(e).log(() -> "Failed to release promotion redemption(s) claimed for order " +
+					saga.referenceId() + "; the saga sweeper will retry");
 			cause.addSuppressed(e);
 		}
 	}
@@ -122,8 +122,8 @@ public class DefaultOrderCreateUseCase implements OrderCreateUseCase{
 		try{
 			promotionGateway.markSagaReleased(saga.release(principal.userId()));
 		}catch(RuntimeException e){
-			log.warn("Failed to close the promotion saga for rejected order {}; the saga sweeper will close it",
-					saga.referenceId(), e);
+			log.atWarn().setCause(e).log(() -> "Failed to close the promotion saga for rejected order " +
+					saga.referenceId() + "; the saga sweeper will close it");
 			cause.addSuppressed(e);
 		}
 	}

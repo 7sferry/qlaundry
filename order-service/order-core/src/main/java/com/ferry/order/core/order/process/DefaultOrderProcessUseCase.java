@@ -3,6 +3,9 @@ package com.ferry.order.core.order.process;
 import com.ferry.order.core.analytics.OrderAnalyticsEvent;
 import com.ferry.order.core.analytics.OrderAnalyticsPublisher;
 import com.ferry.order.core.analytics.OrderAnalyticsMessage;
+import com.ferry.order.core.notification.OrderNotificationDraft;
+import com.ferry.order.core.notification.OrderNotificationPublisher;
+import com.ferry.order.core.notification.OrderStaffAssignedMessage;
 import com.ferry.order.domain.analytics.OrderAnalyticsEventType;
 import com.ferry.order.domain.common.Note;
 import com.ferry.order.domain.common.exception.MachineBusyException;
@@ -36,6 +39,7 @@ import java.util.stream.Collectors;
 public class DefaultOrderProcessUseCase implements OrderProcessUseCase{
 	private final OrderProcessGateway gateway;
 	private final OrderAnalyticsPublisher publisher;
+	private final OrderNotificationPublisher notificationPublisher;
 
 	@Override
 	public void execute(OrderProcessRequest request, OrderAuthPrincipal principal, OrderProcessPresenter presenter){
@@ -59,6 +63,8 @@ public class DefaultOrderProcessUseCase implements OrderProcessUseCase{
 		publisher.publish(publisher.save(OrderAnalyticsEvent.order(OrderAnalyticsEventType.ORDER_STATUS_CHANGED,
 				OrderAnalyticsMessage.from(saved, gateway.findItemsByOrderId(orderId),
 						gateway.findPromotionsByOrderId(orderId)), principal.userId())));
+		notificationPublisher.publish(notificationPublisher.save(OrderNotificationDraft.staffAssigned(
+				OrderStaffAssignedMessage.from(saved, staffIds, principal), principal.userId())));
 		presenter.present(new OrderProcessResponse(saved, assigned, staffs));
 	}
 

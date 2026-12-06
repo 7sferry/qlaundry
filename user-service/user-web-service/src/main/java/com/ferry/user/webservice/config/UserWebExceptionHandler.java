@@ -30,7 +30,7 @@ public class UserWebExceptionHandler{
 
 	@ExceptionHandler(ExpiredSessionException.class)
 	ProblemDetail handleExpiredSession(ExpiredSessionException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
 	}
 
@@ -38,32 +38,32 @@ public class UserWebExceptionHandler{
 			InvalidPasswordException.class, InvalidUserStateException.class,
 			ConstraintViolationException.class})
 	ProblemDetail handleBadRequest(RuntimeException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	ProblemDetail handleUnreadableBody(HttpMessageNotReadableException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
 				"Request body is malformed or carries a value outside the accepted set");
 	}
 
 	@ExceptionHandler(NotFoundException.class)
 	ProblemDetail handleNotFoundRequest(RuntimeException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
 	}
 
 	@ExceptionHandler(PasswordPolicyException.class)
 	ProblemDetail handlePasswordPolicy(PasswordPolicyException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage());
 	}
 
 	@ExceptionHandler(LoginChallengeRequiredException.class)
 	ProblemDetail handleLoginChallengeRequired(LoginChallengeRequiredException e){
-		log.warn(e.getMessage());
+		log.atWarn().log(e::getMessage);
 		String detail = e.challenge() == LoginChallenge.OTP
 				? "A one-time code sent to your email is required to sign in"
 				: "Captcha verification is required to sign in";
@@ -74,7 +74,7 @@ public class UserWebExceptionHandler{
 
 	@ExceptionHandler(FailedToLoginException.class)
 	ProblemDetail handleLoginError(FailedToLoginException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Incorrect username or password");
 		if(e.challenge() != null){
 			body.setProperty("challenge", e.challenge().name());
@@ -84,31 +84,31 @@ public class UserWebExceptionHandler{
 
 	@ExceptionHandler(FailedToResetPasswordException.class)
 	ProblemDetail handleResetPasswordError(FailedToResetPasswordException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Failed to Reset Password. Please try again.");
 	}
 
 	@ExceptionHandler(FailedToSubmitOtpException.class)
 	ProblemDetail handleSubmitOtpError(FailedToSubmitOtpException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid OTP.");
 	}
 
 	@ExceptionHandler(FailedToConfirmTenantException.class)
 	ProblemDetail handleConfirmTenantError(FailedToConfirmTenantException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid or expired confirmation link.");
 	}
 
 	@ExceptionHandler(ForbiddenActionException.class)
 	ProblemDetail handleForbidden(ForbiddenActionException e){
-		log.warn(e.getMessage(), e);
+		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
 	}
 
 	@ExceptionHandler(Throwable.class)
 	ProblemDetail handleError(Throwable e){
-		log.error(e.getMessage(), e);
+		log.atError().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Error");
 	}
 

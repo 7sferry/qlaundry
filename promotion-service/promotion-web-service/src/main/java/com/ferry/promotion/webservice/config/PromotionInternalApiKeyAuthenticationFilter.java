@@ -74,7 +74,8 @@ public class PromotionInternalApiKeyAuthenticationFilter implements Filter{
 		String expected = internalKeyResolver.digestOf(clientId, version)
 				.orElse(UNKNOWN_CLIENT_DIGEST);
 		if(!matches(parts[2], expected)){
-			log.warn("rejected internal call to {} presenting {}:{}", req.getRequestURI(), clientId, version);
+			log.atWarn().log(() -> "rejected internal call to " + req.getRequestURI() + " presenting " + clientId +
+					':' + version);
 			chain.doFilter(request, response);
 			return;
 		}

@@ -1,5 +1,8 @@
 package com.ferry.order.core.order.assignstaffs;
 
+import com.ferry.order.core.notification.OrderNotificationDraft;
+import com.ferry.order.core.notification.OrderNotificationPublisher;
+import com.ferry.order.core.notification.OrderStaffAssignedMessage;
 import com.ferry.order.domain.common.exception.InvalidOrderStatusException;
 import com.ferry.order.domain.common.exception.NotFoundException;
 import com.ferry.order.domain.order.Order;
@@ -26,6 +29,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DefaultOrderAssignStaffsUseCase implements OrderAssignStaffsUseCase{
 	private final OrderAssignStaffsGateway gateway;
+	private final OrderNotificationPublisher notificationPublisher;
 
 	@Override
 	public void execute(OrderAssignStaffsRequest request, OrderAuthPrincipal principal,
@@ -56,8 +60,10 @@ public class DefaultOrderAssignStaffsUseCase implements OrderAssignStaffsUseCase
 				.filter(staff -> !requested.contains(staff.staffId()))
 				.map(staff -> staff.remove(principal.userId()))
 				.toList());
-		requested.stream()
+		List<String> added = requested.stream()
 				.filter(staffId -> !currentValues.contains(staffId))
+				.toList();
+		added.stream()
 				.map(staffId -> removedBefore.containsKey(staffId)
 						? removedBefore.get(staffId).restore(principal.userId())
 						: OrderStaff.assign(order.id(), staffId, principal.userId()))
@@ -67,6 +73,10 @@ public class DefaultOrderAssignStaffsUseCase implements OrderAssignStaffsUseCase
 		saved.stream()
 				.filter(staff -> !staff.deleted())
 				.forEach(staffs::add);
+		if(!added.isEmpty()){
+			notificationPublisher.publish(notificationPublisher.save(OrderNotificationDraft.staffAssigned(
+					OrderStaffAssignedMessage.from(order, added, principal), principal.userId())));
+		}
 		presenter.present(new OrderAssignStaffsResponse(order, staffs));
 	}
 

@@ -40,10 +40,11 @@ public class ForgottenPasswordEmailStreamListener implements StreamListener<Stri
 			StreamForgottenPasswordEmailPresenter presenter = new StreamForgottenPasswordEmailPresenter();
 			forgottenPasswordEmailUseCase.execute(request, presenter);
 			stringRedisTemplate.opsForStream().acknowledge(streamKey, group, record.getId());
-			log.info("Forgotten password email sent for trigger {} and record {}",
-					value.get(TRIGGER_ID_FIELD), record.getId());
+			log.atInfo().log(() -> "Forgotten password email sent for trigger " + value.get(TRIGGER_ID_FIELD) +
+					" and record " + record.getId());
 		}catch(RuntimeException e){
-			log.error("Failed to process forgotten password email for record {}", record.getId(), e);
+			log.atError().setCause(e).log(() -> "Failed to process forgotten password email for record " +
+					record.getId());
 		}
 	}
 

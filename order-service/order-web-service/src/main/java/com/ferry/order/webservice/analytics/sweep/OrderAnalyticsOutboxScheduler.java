@@ -23,8 +23,8 @@ public class OrderAnalyticsOutboxScheduler{
 	public void sweep(){
 		OrderAnalyticsOutboxSweepResponse response = analyticsOutboxSweepUseCase.execute();
 		if(!response.isEmpty()){
-			log.info("Analytics outbox sweep: {} republished, {} still failing", response.republished(),
-					response.failed());
+			log.atInfo().log(() -> "Analytics outbox sweep: " + response.republished() + " republished, " +
+					response.failed() + " still failing");
 		}
 	}
 

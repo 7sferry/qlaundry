@@ -179,8 +179,8 @@ public class UserWebConfig{
 			List<EmailTriggerJpa> triggers = emailTriggerJpaRepository.findAll();
 			triggers.forEach(entity -> entity.backfill(cryptoTool));
 			emailTriggerJpaRepository.saveAll(triggers);
-			log.info("Crypto backfill done: {} staff emails, {} staff phones, {} staff addresses, {} email triggers",
-					emails.size(), phones.size(), addresses.size(), triggers.size());
+			log.atInfo().log(() -> "Crypto backfill done: " + emails.size() + " staff emails, " + phones.size() +
+					" staff phones, " + addresses.size() + " staff addresses, " + triggers.size() + " email triggers");
 		};
 	}
 
@@ -701,8 +701,8 @@ public class UserWebConfig{
 	                                          @Value("${app.analytics.backfill.tenant-id:}") String tenantId){
 		return _ -> {
 			UserAnalyticsBackfillResponse response = analyticsBackfillUseCase.execute(new UserAnalyticsBackfillRequest(tenantId));
-			log.info("Analytics backfill done: {} staff, {} customer(s) published", response.staffs(),
-					response.customers());
+			log.atInfo().log(() -> "Analytics backfill done: " + response.staffs() + " staff, " + response.customers() +
+					" customer(s) published");
 		};
 	}
 

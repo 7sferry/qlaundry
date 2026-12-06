@@ -10,6 +10,7 @@ A multi-tenant laundry management system: each laundry business (a *tenant*) man
 - **Price list** — laundry services priced per kg or per unit, with categories, estimated hours and an optional express option (its own hours and price multiplier).
 - **Machines** — the laundry's washers, dryers and irons. Staff pick the machines an order runs on when they start processing it and can swap them while it is in progress; a machine can't be on two in-progress orders at once.
 - **Orders** — walk-in or registered customers, itemised clothing, express priority, pickup and delivery times, a status workflow (confirm → pickup → process → ready → deliver → complete, or cancel), and cash payment.
+- **Staff notifications** — a staff member assigned to an order (by someone else or by themselves) gets a live pop-up and a bell badge, pushed over Server-Sent Events. Clicking one opens the order.
 - **Daily schedule** — today's due pickups and deliveries.
 - **Invoices** — a PDF per order, opened in the browser through a 1-hour signed link.
 - **Promo codes** — percentage or fixed-amount promotions with date windows, usage limits, discount caps, minimum subtotals and stacking rules. Several codes can be stacked on one order, and a live preview shows the discount before the order is saved.
@@ -37,7 +38,7 @@ A multi-tenant laundry management system: each laundry business (a *tenant*) man
 | Service | Port | Responsibility | Store | Docs |
 |---|---|---|---|---|
 | `user-service` | 8101 | Auth, tenants, staff, customers | Postgres `users`, Redis | [README](user-service/README.md) |
-| `notification-service` | 8102 | Registration and OTP emails (stream consumer, no REST API) | Postgres `notif`, Redis | [README](notification-service/README.md) |
+| `notification-service` | 8102 | Emails (registration, OTP, password changed) and live staff notifications (SSE) | Postgres `notif`, Redis | [README](notification-service/README.md) |
 | `order-service` | 8103 | Price list, machines, orders, schedule, invoices | Postgres `orders`, Redis | [README](order-service/README.md) |
 | `promotion-service` | 8104 | Promo codes and their redemption | Postgres `promotions`, Redis | [README](promotion-service/README.md) |
 | `analytics-service` | 8105 | Every stat card: dashboard, reports, staff, customers, services, promotions | ClickHouse, Redis | [README](analytics-service/README.md) |
@@ -47,6 +48,7 @@ Browser ──https──▶ nginx gateway :8100 ──/api/*──▶ user / or
                                       └──/*─────▶ Vite dev server :5173
 
 user-service ──Redis Stream──▶ notification-service ──SMTP──▶ email
+order-service ──Redis Stream──▶ notification-service ──SSE (/api/notification/stream)──▶ browser
 order / user / promotion-service ──Redis Streams──▶ analytics-service ──▶ ClickHouse
 order-service ──HTTP /internal──▶ user-service (customer check), promotion-service (redeem / release)
 ```

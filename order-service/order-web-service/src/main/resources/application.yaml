@@ -74,6 +74,17 @@ app:
     backfill:
       # only read by the analytics-backfill profile; blank means every tenant
       tenant-id: ''
+  notification:
+    stream:
+      staff:
+        # must match notification-service's app.notification.stream.staff.key; full stream name is key + TYPE
+        key: 'notification:staff:'
+    outbox:
+      # how long a CREATED (not-yet-published) notification_events row sits before the sweeper republishes it
+      grace-period: 2m
+      sweep-batch-size: 200
+      # @Scheduled reads this as a plain number of minutes (see OrderNotificationOutboxScheduler)
+      sweep-interval-minutes: 1
   internal:
     user-service:
       # credential for the /internal/** call into user-service, as <clientId>:<version>:<secret>. user-service stores

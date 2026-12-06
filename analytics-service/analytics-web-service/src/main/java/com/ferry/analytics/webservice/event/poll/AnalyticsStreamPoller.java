@@ -86,7 +86,8 @@ public class AnalyticsStreamPoller{
 			createGroupIfAbsent();
 			return true;
 		}
-		log.warn("Polling stream {} failed, retrying in {}: {}", streamKey, pollTimeout, error.getMessage());
+		log.atWarn().log(() -> "Polling stream " + streamKey + " failed, retrying in " + pollTimeout + ": " +
+				error.getMessage());
 		try{
 			Thread.sleep(pollTimeout);
 			return true;

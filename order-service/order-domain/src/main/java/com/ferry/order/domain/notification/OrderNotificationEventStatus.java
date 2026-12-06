@@ -1,0 +1,33 @@
+package com.ferry.order.domain.notification;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/************************
+ * Made by [MR Ferry™]  *
+ * on Desember 2026     *
+ ************************/
+
+@Getter
+@RequiredArgsConstructor
+public enum OrderNotificationEventStatus{
+	CREATED((short) 1),
+	PUBLISHED((short) 2),
+	;
+
+	private static final Map<Short, OrderNotificationEventStatus> STATUS_MAP = Map.copyOf(Stream.of(OrderNotificationEventStatus.values())
+			.collect(Collectors.toMap(o -> o.value, Function.identity())));
+
+	private final short value;
+
+	public static Optional<OrderNotificationEventStatus> fromValue(short value){
+		return Optional.ofNullable(STATUS_MAP.get(value));
+	}
+
+}
