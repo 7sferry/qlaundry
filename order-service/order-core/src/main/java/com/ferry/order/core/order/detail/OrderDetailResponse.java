@@ -18,5 +18,6 @@ public record OrderDetailResponse(
 	List<OrderItem> items,
 	List<OrderPromotion> promotions,
 	List<OrderMachine> machines,
-	List<OrderStaff> staffs){
+	List<OrderStaff> staffs,
+	List<OrderDetailAttachment> attachments){
 }

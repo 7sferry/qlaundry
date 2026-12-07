@@ -109,3 +109,7 @@ CREATE SCHEMA IF NOT EXISTS orders;
 -- Order staff: ddl-auto creates `order_staffs` on the next boot (FK to `orders`, unique (order_id, staff_id)).
 -- No lookup rows to seed. `staff_id` is a plain varchar like `tenant_id`/`customer_id`, never a foreign key.
 -- Orders already IN_PROGRESS or later have no rows; `process` writes the calling staff when it gets no `staffIds`.
+
+-- Order photos: ddl-auto creates `order_attachments` (FK to `orders`, unique `object_key`) and
+-- `order_attachment_types` on the next boot. Then run the two order_attachment_types inserts from init.sql
+-- (DROP_OFF 1, COMPLETION_PROOF 2); until they exist every create/complete carrying a photo fails at the FK.

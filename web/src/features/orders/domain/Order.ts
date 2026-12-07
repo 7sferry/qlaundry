@@ -36,6 +36,22 @@ export interface ClothingItem {
 	quantity: number;
 }
 
+export type OrderAttachmentType = 'drop_off' | 'completion_proof';
+
+export interface OrderAttachment {
+	id: string;
+	type: OrderAttachmentType;
+	url: string | null;
+	createdAt: string;
+}
+
+export const MAX_ORDER_PHOTOS = 3;
+
+export const ORDER_ATTACHMENT_TYPE_LABELS: Record<OrderAttachmentType, string> = {
+	drop_off: 'At drop-off',
+	completion_proof: 'Proof of completion',
+};
+
 export interface AppliedPromotion {
 	promotionId: string;
 	code: string;
@@ -70,6 +86,7 @@ export interface Order {
 	completedAt?: string;
 	machines?: OrderMachine[];
 	staffs?: OrderStaff[];
+	attachments?: OrderAttachment[];
 }
 
 export interface CreateOrderInput {
@@ -89,6 +106,7 @@ export interface CreateOrderInput {
 	promoCodes?: string[];
 	/** Skips straight to `PICKED_UP` after creation — handled server-side in one call, not by chaining status-update requests. */
 	pickedUpImmediately?: boolean;
+	attachmentKeys?: string[];
 }
 
 export interface UpdateOrderStatusInput {
@@ -97,6 +115,7 @@ export interface UpdateOrderStatusInput {
 	staffNotes?: string;
 	machineIds?: string[];
 	staffIds?: string[];
+	proofKey?: string;
 }
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {

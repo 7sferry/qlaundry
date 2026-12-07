@@ -25,6 +25,9 @@ import {
 import {Badge, Button, Card, Field, Input, Modal, PageHeader, Pagination, Select, Textarea, useToast} from '@/core/ui';
 import {formatCurrency} from '@/core/utils/format';
 import {usePlaceOrder, useServices} from '../useOrders';
+import {usePhotoDrafts} from '../usePhotoDrafts';
+import PhotoTiles from '../components/PhotoTiles';
+import {MAX_ORDER_PHOTOS} from '../../domain/Order';
 import {useCreateCustomer, useCustomerSearch} from '@/features/customers/presentation/useCustomers';
 import type {Customer} from '@/features/customers/domain/Customer';
 import {usePromotions} from '@/features/promotions/presentation/usePromotions';
@@ -66,6 +69,7 @@ export default function CreateOrderPage() {
 	const navigate = useNavigate();
 	const toast = useToast();
 	const {placeOrder} = usePlaceOrder();
+	const photos = usePhotoDrafts(MAX_ORDER_PHOTOS);
 	const {createCustomer} = useCreateCustomer();
 	const {services, loading: servicesLoading} = useServices();
 	const {matches: customerMatches, searching: searchingCustomers, hasNext, hasPrev, search, goNext, goPrevious} =
@@ -345,7 +349,7 @@ export default function CreateOrderPage() {
 				notes: form.notes,
 				promoCodes: selectedPromoCodes.length > 0 ? selectedPromoCodes : undefined,
 				pickedUpImmediately,
-			});
+			}, photos.files);
 			setSuccess(true);
 			setTimeout(() => navigate('/orders/history'), 1200);
 		} catch (err) {
@@ -692,6 +696,19 @@ export default function CreateOrderPage() {
 							{previewLoading && (
 								<p className="muted" style={{fontSize: 12, marginTop: 8}}>Calculating discount…</p>
 							)}
+						</Card>
+
+						<Card title="6. Photos" subtitle={`Optional — up to ${MAX_ORDER_PHOTOS} photos of the garments at drop-off.`}
+						      actions={<span className="muted photo-count">{photos.drafts.length}/{MAX_ORDER_PHOTOS}</span>}>
+							<PhotoTiles
+								photos={photos.drafts}
+								max={MAX_ORDER_PHOTOS}
+								disabled={submitting}
+								onAdd={(files) => {
+									if (photos.add(files) > 0) toast.error(`Some files were skipped. An order takes up to ${MAX_ORDER_PHOTOS} images.`);
+								}}
+								onRemove={photos.remove}
+							/>
 						</Card>
 					</div>
 

@@ -16,6 +16,7 @@ export const ORDER_ENDPOINTS = {
 	cancel: '/order/cancel',
 	assignMachines: '/order/assignMachines',
 	assignStaffs: '/order/assignStaffs',
+	attachmentUploadUrl: '/order/attachment/uploadUrl',
 	invoiceLink: '/invoice/link',
 	invoicePdf: '/public/invoice/pdf',
 	serviceList: '/service/list',

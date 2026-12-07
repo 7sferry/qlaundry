@@ -3,6 +3,13 @@ package com.ferry.order.core.order.complete;
 import com.ferry.order.core.analytics.OrderAnalyticsEvent;
 import com.ferry.order.core.analytics.OrderAnalyticsPublisher;
 import com.ferry.order.core.analytics.OrderAnalyticsMessage;
+import com.ferry.order.core.tools.OrderAttachmentStorage;
+import com.ferry.order.domain.attachment.OrderAttachment;
+import com.ferry.order.domain.attachment.OrderAttachmentFile;
+import com.ferry.order.domain.attachment.OrderAttachmentKey;
+import com.ferry.order.domain.attachment.OrderAttachmentObject;
+import com.ferry.order.domain.attachment.OrderAttachmentType;
+import com.ferry.order.domain.common.exception.InvalidOrderAttachmentException;
 import com.ferry.order.domain.analytics.OrderAnalyticsEventType;
 import com.ferry.order.domain.common.Note;
 import com.ferry.order.domain.common.exception.NotFoundException;
@@ -15,6 +22,8 @@ import com.ferry.order.domain.tenant.TenantId;
 import com.ferry.order.domain.token.OrderAuthPrincipal;
 import lombok.RequiredArgsConstructor;
 
+import java.util.Optional;
+
 /************************
  * Made by [MR Ferry™]  *
  * on Agustus 2026      *
@@ -24,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 public class DefaultOrderCompleteUseCase implements OrderCompleteUseCase{
 	private final OrderCompleteGateway gateway;
 	private final OrderAnalyticsPublisher publisher;
+	private final OrderAttachmentStorage attachmentStorage;
 
 	@Override
 	public void execute(OrderCompleteRequest request, OrderAuthPrincipal principal, OrderCompletePresenter presenter){
@@ -38,11 +48,29 @@ public class DefaultOrderCompleteUseCase implements OrderCompleteUseCase{
 		if(completed.paymentMethod() == PaymentMethod.CASH && completed.paymentStatus() == PaymentStatus.UNPAID){
 			completed = completed.markPaid(principal.userId());
 		}
+		Optional<OrderAttachment> proof = proof(request.proofKey(), order.id(), tenantId, principal);
 		Order saved = gateway.save(completed);
+		proof.ifPresent(gateway::save);
 		publisher.publish(publisher.save(OrderAnalyticsEvent.order(OrderAnalyticsEventType.ORDER_STATUS_CHANGED,
 				OrderAnalyticsMessage.from(saved, gateway.findItemsByOrderId(orderId),
 						gateway.findPromotionsByOrderId(orderId)), principal.userId())));
 		presenter.present(new OrderCompleteResponse(saved));
+	}
+
+	private Optional<OrderAttachment> proof(String proofKey, String orderId, TenantId tenantId,
+	                                        OrderAuthPrincipal principal){
+		if(proofKey == null || proofKey.isBlank()){
+			return Optional.empty();
+		}
+		OrderAttachmentKey key = OrderAttachmentKey.within(OrderAttachmentKey.folder(tenantId.value()), proofKey.trim());
+		if(gateway.isAttached(key)){
+			throw new InvalidOrderAttachmentException("This photo is already attached to an order");
+		}
+		OrderAttachmentObject stored = attachmentStorage.find(key.value())
+				.orElseThrow(() -> new NotFoundException("Photo upload not found"));
+		new OrderAttachmentFile(stored.contentType(), stored.contentLength());
+		return Optional.of(OrderAttachment.attach(orderId, OrderAttachmentType.COMPLETION_PROOF, key,
+				stored.versionId(), principal.userId()));
 	}
 
 }

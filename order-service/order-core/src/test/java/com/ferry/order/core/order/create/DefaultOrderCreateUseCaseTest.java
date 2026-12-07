@@ -3,10 +3,16 @@ package com.ferry.order.core.order.create;
 import com.ferry.order.core.analytics.OrderAnalyticsEvent;
 import com.ferry.order.core.analytics.OrderAnalyticsPublisher;
 import com.ferry.order.core.analytics.OrderAnalyticsMessage;
+import com.ferry.order.core.tools.OrderAttachmentStorage;
+import com.ferry.order.domain.attachment.OrderAttachment;
+import com.ferry.order.domain.attachment.OrderAttachmentKey;
+import com.ferry.order.domain.attachment.OrderAttachmentObject;
+import com.ferry.order.domain.attachment.OrderAttachmentType;
 import com.ferry.order.domain.analytics.OrderAnalyticsAggregate;
 import com.ferry.order.domain.analytics.OrderAnalyticsEventType;
 import com.ferry.order.domain.common.Money;
 import com.ferry.order.domain.common.Note;
+import com.ferry.order.domain.common.exception.InvalidOrderAttachmentException;
 import com.ferry.order.domain.common.exception.InvalidOrderStateException;
 import com.ferry.order.domain.common.exception.NotFoundException;
 import com.ferry.order.domain.common.exception.PromotionUnavailableException;
@@ -39,6 +45,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.BDDSoftAssertions.thenSoftly;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
@@ -63,6 +70,11 @@ class DefaultOrderCreateUseCaseTest{
 	private static final String PROMOTION_ID = "01PROMOHEMATLEBARAN0000000";
 	private static final String CUSTOMER_NAME = "intan permata";
 	private static final String CUSTOMER_PHONE = "+6281355501234";
+	private static final String PHOTO_FOLDER = "order/attachment/" + TENANT_ID + "/";
+	private static final String PHOTO_KEY_FRONT = PHOTO_FOLDER + "01JPHOTOMELATIFRONT0000000.webp";
+	private static final String PHOTO_KEY_BACK = PHOTO_FOLDER + "01JPHOTOMELATIBACK00000000.webp";
+	private static final String PHOTO_KEY_LABEL = PHOTO_FOLDER + "01JPHOTOMELATILABEL0000000.webp";
+	private static final String PHOTO_KEY_STAIN = PHOTO_FOLDER + "01JPHOTOMELATISTAIN0000000.webp";
 
 	@Mock
 	OrderCreateGateway gateway;
@@ -72,6 +84,10 @@ class DefaultOrderCreateUseCaseTest{
 	OrderPromotionGateway promotionGateway;
 	@Mock
 	OrderAnalyticsPublisher publisher;
+	@Mock
+	OrderAttachmentStorage attachmentStorage;
+	@Captor
+	ArgumentCaptor<OrderAttachment> attachmentCaptor;
 	@InjectMocks
 	DefaultOrderCreateUseCase useCase;
 	@Mock
@@ -101,7 +117,7 @@ class DefaultOrderCreateUseCaseTest{
 				.role(StaffRole.STAFF)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, "  ", CUSTOMER_PHONE, null, null, SERVICE_ID,
-				List.of(), 1, null, null, null, null, null, null, null, null, null);
+				List.of(), 1, null, null, null, null, null, null, null, null, null, null);
 
 		thenSoftly(softly -> softly.thenThrownBy(() -> useCase.execute(request, principal, presenter))
 				.isInstanceOf(ConstraintViolationException.class));
@@ -119,7 +135,7 @@ class DefaultOrderCreateUseCaseTest{
 				.role(StaffRole.STAFF)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, null, null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, null, null, null);
 		willReturn(Optional.empty()).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 
@@ -161,7 +177,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 4, null, null, null, null, null, null, null, null, null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 4, null, null, null, null, null, null, null, null, null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 
@@ -201,7 +217,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, null, null, null, null, null, null, null, null, null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, null, null, null, null, null, null, null, null, null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 
@@ -241,7 +257,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, 2.0d, new BigDecimal("99000"), null, null, null, null, null, null, null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, 2.0d, new BigDecimal("99000"), null, null, null, null, null, null, null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 
@@ -262,7 +278,7 @@ class DefaultOrderCreateUseCaseTest{
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest("01CUSTOMEROUTSIDER00000000", CUSTOMER_NAME,
 				CUSTOMER_PHONE, null, null, SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, null,
-				null);
+				null, null);
 		willReturn(false).given(customerGateway)
 				.belongsToTenant(any(CustomerVerificationHttpRequest.class));
 
@@ -305,7 +321,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest("   ", CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, null, null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, null, null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willAnswer(invocation -> invocation.<Order>getArgument(0).toBuilder().id(ORDER_ID).build())
@@ -352,7 +368,7 @@ class DefaultOrderCreateUseCaseTest{
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE,
 				"intan@laundry.test", "Jl. Melati No. 9", SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, 3.5d, new BigDecimal("750"),
-				OrderPriority.EXPRESS, PaymentMethod.CASH, null, null, "please separate the whites", null, null);
+				OrderPriority.EXPRESS, PaymentMethod.CASH, null, null, "please separate the whites", null, null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willAnswer(invocation -> invocation.<Order>getArgument(0).toBuilder().id(ORDER_ID).build())
@@ -417,7 +433,7 @@ class DefaultOrderCreateUseCaseTest{
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, "dimas anggara", "+6281399907777", null, null,
 				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.OTHER, "Karpet", 1)), 1, null, null,
-				OrderPriority.EXPRESS, PaymentMethod.CASH, null, null, null, null, null);
+				OrderPriority.EXPRESS, PaymentMethod.CASH, null, null, null, null, null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 
@@ -456,7 +472,7 @@ class DefaultOrderCreateUseCaseTest{
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, "dimas anggara", "+6281399907777", null, null,
 				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.OTHER, "Karpet", 1)), 2, null, null,
-				OrderPriority.NORMAL, PaymentMethod.CASH, null, null, null, null, null);
+				OrderPriority.NORMAL, PaymentMethod.CASH, null, null, null, null, null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willAnswer(invocation -> invocation.<Order>getArgument(0).toBuilder().id(ORDER_ID).build())
@@ -506,7 +522,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, 2.0d, null, null, null, null, null, null, List.of("HEMAT10"), null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, 2.0d, null, null, null, null, null, null, List.of("HEMAT10"), null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willReturn(List.of(new PromotionRedemptionHttpResponse(false, "Promotion has reached its usage limit", null,
@@ -564,7 +580,7 @@ class DefaultOrderCreateUseCaseTest{
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
 				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, 2.0d, new BigDecimal("1000"), null, null, null, null, null,
-				List.of(" hemat10 "), null);
+				List.of(" hemat10 "), null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willReturn(List.of(new PromotionRedemptionHttpResponse(true, "Promotion applied", PROMOTION_ID, "HEMAT10",
@@ -639,7 +655,7 @@ class DefaultOrderCreateUseCaseTest{
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
 				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, new BigDecimal("8000"), null, null, null, null, null,
-				List.of("HEMAT10"), null);
+				List.of("HEMAT10"), null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willReturn(List.of(new PromotionRedemptionHttpResponse(true, "Promotion applied", PROMOTION_ID, "HEMAT10",
@@ -699,7 +715,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, "0813 5550 1234", null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 3, null, null, null, null, null, null, null, null, null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 3, null, null, null, null, null, null, null, null, null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willAnswer(invocation -> invocation.<Order>getArgument(0).toBuilder().id(ORDER_ID).build())
@@ -747,7 +763,7 @@ class DefaultOrderCreateUseCaseTest{
 				CUSTOMER_PHONE, null, null, SERVICE_ID,
 				List.of(new OrderCreateRequest.Item(ClothingType.JACKET, "Jas Hitam", 2),
 						new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja Putih", 3)),
-				5, null, null, null, null, null, null, null, null, null);
+				5, null, null, null, null, null, null, null, null, null, null);
 		willReturn(true).given(customerGateway)
 				.belongsToTenant(any(CustomerVerificationHttpRequest.class));
 		willReturn(Optional.of(service)).given(gateway)
@@ -807,7 +823,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, List.of("AAA", "BBB"), null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, List.of("AAA", "BBB"), null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willReturn(List.of(
@@ -873,7 +889,7 @@ class DefaultOrderCreateUseCaseTest{
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
 				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, null, null, null, null, null, null, null,
-				List.of("HEMAT10", " HEMAT10 "), null);
+				List.of("HEMAT10", " HEMAT10 "), null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 
@@ -914,7 +930,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, 2.0d, null, null, null, null, null, null, List.of("HEMAT10"), null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, 2.0d, null, null, null, null, null, null, List.of("HEMAT10"), null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willReturn(List.of(new PromotionRedemptionHttpResponse(true, "Promotion applied", PROMOTION_ID, "HEMAT10",
@@ -979,7 +995,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, 4.0d, null, null, null, null, null, null, List.of("KARPETBERSIH"), null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, 4.0d, null, null, null, null, null, null, List.of("KARPETBERSIH"), null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willReturn(List.of(new PromotionRedemptionHttpResponse(true, "Promotion applied", PROMOTION_ID,
@@ -1044,7 +1060,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, null, null, null, null, null, null, null, List.of("AAA", "BBB"), true);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, null, null, null, null, null, null, null, List.of("AAA", "BBB"), true, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willReturn(List.of(
@@ -1102,7 +1118,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, List.of("HEMAT10"), null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, List.of("HEMAT10"), null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willReturn(List.of(new PromotionRedemptionHttpResponse(true, "Promotion applied", PROMOTION_ID, "HEMAT10",
@@ -1154,7 +1170,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, null, null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, null, null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willThrow(new IllegalStateException("insert failed")).given(gateway)
@@ -1196,7 +1212,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, 3.0d, null, null, null, null, null, null, List.of("GAJIAN25"), null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, 3.0d, null, null, null, null, null, null, List.of("GAJIAN25"), null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willReturn(List.of(new PromotionRedemptionHttpResponse(true, "Promotion applied", PROMOTION_ID, "GAJIAN25",
@@ -1270,7 +1286,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 4, null, null, null, null, null, null, null, List.of("MERDEKA17"), null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 4, null, null, null, null, null, null, null, List.of("MERDEKA17"), null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willThrow(new PromotionUnavailableException("Promotion service is unavailable. Please try again.",
@@ -1323,7 +1339,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, null, null, null, null, null, null, null, List.of("RAMADHAN"), null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 1, null, null, null, null, null, null, null, List.of("RAMADHAN"), null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willReturn(List.of(new PromotionRedemptionHttpResponse(true, "Promotion applied", PROMOTION_ID, "RAMADHAN",
@@ -1373,7 +1389,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, null, true);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, null, true, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willAnswer(invocation -> invocation.<Order>getArgument(0).toBuilder().id(ORDER_ID).build())
@@ -1440,7 +1456,7 @@ class DefaultOrderCreateUseCaseTest{
 				.updatedBy(STAFF_ID)
 				.build();
 		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
-				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, null, null);
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null, null, null, null, null, null, null, null);
 		willReturn(Optional.of(service)).given(gateway)
 				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
 		willAnswer(invocation -> invocation.<Order>getArgument(0).toBuilder().id(ORDER_ID).build())
@@ -1453,6 +1469,177 @@ class DefaultOrderCreateUseCaseTest{
 
 		then(gateway).should(never())
 				.markPickedUp(any(Order.class), any(OrderAuthPrincipal.class));
+	}
+
+	@Test
+	void givenFourPhotos_thenThrowsInvalidOrderAttachmentException(){
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null,
+				null, null, null, null, null, null,
+				List.of(PHOTO_KEY_FRONT, PHOTO_KEY_BACK, PHOTO_KEY_LABEL, PHOTO_KEY_STAIN));
+
+		thenSoftly(softly -> softly.thenThrownBy(() -> useCase.execute(request, principal, presenter))
+				.isInstanceOf(InvalidOrderAttachmentException.class)
+				.hasMessage("An order can have at most 3 photos"));
+
+		then(gateway).shouldHaveNoInteractions();
+		then(attachmentStorage).shouldHaveNoInteractions();
+	}
+
+	@Test
+	void givenPhotoKeyOfAnotherTenant_thenThrowsInvalidOrderAttachmentException(){
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null,
+				null, null, null, null, null, null,
+				List.of("order/attachment/01TENANTKAMBOJA00000000000/01JPHOTOKAMBOJA0000000000.webp"));
+
+		thenSoftly(softly -> softly.thenThrownBy(() -> useCase.execute(request, principal, presenter))
+				.isInstanceOf(InvalidOrderAttachmentException.class)
+				.hasMessage("Photo object key does not belong to this tenant"));
+
+		then(attachmentStorage).shouldHaveNoInteractions();
+		then(gateway).should(never())
+				.save(any(Order.class));
+	}
+
+	@Test
+	void givenPhotoAlreadyAttachedToAnOrder_thenThrowsInvalidOrderAttachmentException(){
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null,
+				null, null, null, null, null, null, List.of(PHOTO_KEY_FRONT));
+		willReturn(true).given(gateway)
+				.isAttached(any(OrderAttachmentKey.class));
+
+		thenSoftly(softly -> softly.thenThrownBy(() -> useCase.execute(request, principal, presenter))
+				.isInstanceOf(InvalidOrderAttachmentException.class)
+				.hasMessage("This photo is already attached to an order"));
+
+		then(attachmentStorage).shouldHaveNoInteractions();
+		then(gateway).should(never())
+				.save(any(Order.class));
+	}
+
+	@Test
+	void givenPhotoThatWasNeverUploaded_thenThrowsNotFoundException(){
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null,
+				null, null, null, null, null, null, List.of(PHOTO_KEY_FRONT));
+		willReturn(Optional.empty()).given(attachmentStorage)
+				.find(anyString());
+
+		thenSoftly(softly -> softly.thenThrownBy(() -> useCase.execute(request, principal, presenter))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Photo upload not found"));
+
+		then(gateway).should(never())
+				.save(any(Order.class));
+	}
+
+	@Test
+	void givenUploadedPhotoThatIsNotWebp_thenThrowsInvalidOrderAttachmentException(){
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.SHIRT, "Kemeja", 1)), 2, null, null, null,
+				null, null, null, null, null, null, List.of(PHOTO_KEY_FRONT));
+		willReturn(Optional.of(new OrderAttachmentObject("image/png", 52_000L, "4_zmelati_front_v1")))
+				.given(attachmentStorage)
+				.find(anyString());
+
+		thenSoftly(softly -> softly.thenThrownBy(() -> useCase.execute(request, principal, presenter))
+				.isInstanceOf(InvalidOrderAttachmentException.class)
+				.hasMessage("Photo must be a WebP image"));
+
+		then(gateway).should(never())
+				.save(any(Order.class));
+	}
+
+	@Test
+	void givenTwoUploadedPhotos_thenAttachesBothAsDropOffPhotosOfTheCreatedOrder(){
+		Instant now = Instant.now();
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		LaundryService service = LaundryService.builder()
+				.id(SERVICE_ID)
+				.tenantId(TENANT_ID)
+				.name("Cuci Karpet")
+				.description(new Note("carpet wash"))
+				.pricePerUnit(Money.of(30000L))
+				.unit(ServiceUnit.ITEM)
+				.category(ServiceCategory.WASH)
+				.estimatedHours(48)
+				.popular(false)
+				.active(true)
+				.deleted(false)
+				.createdAt(now)
+				.createdBy(STAFF_ID)
+				.updatedAt(now)
+				.updatedBy(STAFF_ID)
+				.build();
+		OrderCreateRequest request = new OrderCreateRequest(null, CUSTOMER_NAME, CUSTOMER_PHONE, null, null,
+				SERVICE_ID, List.of(new OrderCreateRequest.Item(ClothingType.OTHER, "Karpet", 1)), 1, null, null, null,
+				null, null, null, null, null, null, List.of(PHOTO_KEY_FRONT, " ", PHOTO_KEY_BACK));
+		willReturn(Optional.of(service)).given(gateway)
+				.findServiceById(any(LaundryServiceId.class), any(TenantId.class));
+		willReturn(Optional.of(new OrderAttachmentObject("image/webp", 184_320L, "4_zmelati_front_v1")))
+				.given(attachmentStorage)
+				.find(PHOTO_KEY_FRONT);
+		willReturn(Optional.of(new OrderAttachmentObject("image/webp", 96_512L, "4_zmelati_back_v1")))
+				.given(attachmentStorage)
+				.find(PHOTO_KEY_BACK);
+		willAnswer(invocation -> invocation.<Order>getArgument(0).toBuilder().id(ORDER_ID).build())
+				.given(gateway)
+				.save(any(Order.class));
+		willAnswer(invocation -> invocation.<OrderItem>getArgument(0)).given(gateway)
+				.save(any(OrderItem.class));
+
+		useCase.execute(request, principal, presenter);
+
+		then(gateway).should(times(2))
+				.save(attachmentCaptor.capture());
+		then(presenter).should()
+				.present(any(OrderCreateResponse.class));
+
+		List<OrderAttachment> attachments = attachmentCaptor.getAllValues();
+
+		thenSoftly(softly -> {
+			softly.then(attachments).extracting(OrderAttachment::objectKey)
+					.containsExactly(PHOTO_KEY_FRONT, PHOTO_KEY_BACK);
+			softly.then(attachments).extracting(OrderAttachment::versionId)
+					.containsExactly("4_zmelati_front_v1", "4_zmelati_back_v1");
+			softly.then(attachments).extracting(OrderAttachment::orderId)
+					.containsOnly(ORDER_ID);
+			softly.then(attachments).extracting(OrderAttachment::type)
+					.containsOnly(OrderAttachmentType.DROP_OFF);
+			softly.then(attachments).extracting(OrderAttachment::createdBy)
+					.containsOnly(STAFF_ID);
+		});
 	}
 
 }

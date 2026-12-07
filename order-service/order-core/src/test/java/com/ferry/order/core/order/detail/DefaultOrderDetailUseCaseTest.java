@@ -1,9 +1,13 @@
 package com.ferry.order.core.order.detail;
 
+import com.ferry.order.core.tools.OrderAttachmentStorage;
+import com.ferry.order.domain.attachment.OrderAttachment;
+import com.ferry.order.domain.attachment.OrderAttachmentType;
 import com.ferry.order.domain.common.FullName;
 import com.ferry.order.domain.common.Money;
 import com.ferry.order.domain.common.Phone;
 import com.ferry.order.domain.common.exception.NotFoundException;
+import com.ferry.order.domain.common.exception.OrderAttachmentStorageException;
 import com.ferry.order.domain.machine.MachineType;
 import com.ferry.order.domain.order.ClothingType;
 import com.ferry.order.domain.order.Order;
@@ -34,9 +38,11 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.BDDSoftAssertions.thenSoftly;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willReturn;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.never;
 
@@ -54,9 +60,12 @@ class DefaultOrderDetailUseCaseTest{
 	private static final String ORDER_NUMBER = "INV-20260812-9KP1XZ";
 	private static final String CUSTOMER_NAME = "made wirawan";
 	private static final String CUSTOMER_PHONE = "+6281299981234";
+	private static final String PHOTO_FOLDER = "order/attachment/" + TENANT_ID + "/";
 
 	@Mock
 	OrderDetailGateway gateway;
+	@Mock
+	OrderAttachmentStorage attachmentStorage;
 	@InjectMocks
 	DefaultOrderDetailUseCase useCase;
 	@Mock
@@ -194,6 +203,133 @@ class DefaultOrderDetailUseCaseTest{
 			softly.then(response.promotions()).isEqualTo(promotions);
 			softly.then(response.promotions().getFirst().code()).isEqualTo("SEPRAI20");
 			softly.then(response.machines()).isEqualTo(machines);
+		});
+	}
+
+	@Test
+	void givenOrderWithPhotos_thenPresentsEachPhotoWithASignedUrl(){
+		Instant now = Instant.now();
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		Order order = Order.builder()
+				.id(ORDER_ID)
+				.orderNumber(new OrderNumber(ORDER_NUMBER))
+				.tenantId(TENANT_ID)
+				.customerName(new FullName(CUSTOMER_NAME))
+				.customerPhone(new Phone(CUSTOMER_PHONE))
+				.serviceId("01SERVICESEPRAI00000000000")
+				.serviceName("Cuci Seprai")
+				.unit(ServiceUnit.ITEM)
+				.unitPrice(Money.of(15000L))
+				.quantity(2)
+				.subtotal(Money.of(30000L))
+				.discount(Money.ZERO)
+				.totalPrice(Money.of(30000L))
+				.priority(OrderPriority.NORMAL)
+				.paymentMethod(PaymentMethod.CASH)
+				.paymentStatus(PaymentStatus.PAID)
+				.status(OrderStatus.COMPLETED)
+				.pickupAt(now)
+				.estimatedDeliveryAt(now.plusSeconds(172800))
+				.completedAt(now)
+				.deleted(false)
+				.createdAt(now)
+				.createdBy(STAFF_ID)
+				.updatedAt(now)
+				.updatedBy(STAFF_ID)
+				.build();
+		OrderAttachment dropOff = new OrderAttachment("01ATTACHSEPRAIDEPAN0000000", ORDER_ID,
+				OrderAttachmentType.DROP_OFF, PHOTO_FOLDER + "01JPHOTOSEPRAIDEPAN000000.webp", "4_zflamboyan_a",
+				0, false, now, STAFF_ID, now, STAFF_ID);
+		OrderAttachment proof = new OrderAttachment("01ATTACHSEPRAIBUKTI0000000", ORDER_ID,
+				OrderAttachmentType.COMPLETION_PROOF, PHOTO_FOLDER + "01JPHOTOSEPRAIBUKTI000000.webp",
+				"4_zflamboyan_b", 0, false, now, STAFF_ID, now, STAFF_ID);
+		willReturn(Optional.of(order)).given(gateway)
+				.findById(any(OrderId.class), any(TenantId.class));
+		willReturn(List.of(dropOff, proof)).given(gateway)
+				.findAttachmentsByOrderId(any(OrderId.class));
+		willReturn("https://b2.example/seprai-depan?sig=a").given(attachmentStorage)
+				.presignDownload(dropOff.objectKey());
+		willReturn("https://b2.example/seprai-bukti?sig=b").given(attachmentStorage)
+				.presignDownload(proof.objectKey());
+
+		useCase.execute(new OrderDetailRequest(ORDER_ID), principal, presenter);
+
+		then(gateway).should()
+				.findAttachmentsByOrderId(eq(new OrderId(ORDER_ID)));
+		then(presenter).should()
+				.present(responseCaptor.capture());
+
+		List<OrderDetailAttachment> attachments = responseCaptor.getValue().attachments();
+
+		thenSoftly(softly -> {
+			softly.then(attachments).extracting(OrderDetailAttachment::attachment)
+					.containsExactly(dropOff, proof);
+			softly.then(attachments).extracting(OrderDetailAttachment::url)
+					.containsExactly("https://b2.example/seprai-depan?sig=a", "https://b2.example/seprai-bukti?sig=b");
+		});
+	}
+
+	@Test
+	void givenPhotoUrlCannotBeSigned_thenPresentsThePhotoWithoutAUrl(){
+		Instant now = Instant.now();
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		Order order = Order.builder()
+				.id(ORDER_ID)
+				.orderNumber(new OrderNumber(ORDER_NUMBER))
+				.tenantId(TENANT_ID)
+				.customerName(new FullName(CUSTOMER_NAME))
+				.customerPhone(new Phone(CUSTOMER_PHONE))
+				.serviceId("01SERVICESEPRAI00000000000")
+				.serviceName("Cuci Seprai")
+				.unit(ServiceUnit.ITEM)
+				.unitPrice(Money.of(15000L))
+				.quantity(1)
+				.subtotal(Money.of(15000L))
+				.discount(Money.ZERO)
+				.totalPrice(Money.of(15000L))
+				.priority(OrderPriority.NORMAL)
+				.paymentMethod(PaymentMethod.CASH)
+				.paymentStatus(PaymentStatus.UNPAID)
+				.status(OrderStatus.PENDING)
+				.pickupAt(now)
+				.estimatedDeliveryAt(now.plusSeconds(172800))
+				.deleted(false)
+				.createdAt(now)
+				.createdBy(STAFF_ID)
+				.updatedAt(now)
+				.updatedBy(STAFF_ID)
+				.build();
+		OrderAttachment dropOff = new OrderAttachment("01ATTACHSEPRAINODA0000000", ORDER_ID,
+				OrderAttachmentType.DROP_OFF, PHOTO_FOLDER + "01JPHOTOSEPRAINODA0000000.webp", "4_zflamboyan_c",
+				0, false, now, STAFF_ID, now, STAFF_ID);
+		willReturn(Optional.of(order)).given(gateway)
+				.findById(any(OrderId.class), any(TenantId.class));
+		willReturn(List.of(dropOff)).given(gateway)
+				.findAttachmentsByOrderId(any(OrderId.class));
+		willThrow(new OrderAttachmentStorageException("Failed to sign the photo download",
+				new IllegalStateException("no credentials"))).given(attachmentStorage)
+				.presignDownload(anyString());
+
+		useCase.execute(new OrderDetailRequest(ORDER_ID), principal, presenter);
+
+		then(presenter).should()
+				.present(responseCaptor.capture());
+
+		List<OrderDetailAttachment> attachments = responseCaptor.getValue().attachments();
+
+		thenSoftly(softly -> {
+			softly.then(attachments).extracting(OrderDetailAttachment::attachment)
+					.containsExactly(dropOff);
+			softly.then(attachments).extracting(OrderDetailAttachment::url)
+					.containsOnlyNulls();
 		});
 	}
 

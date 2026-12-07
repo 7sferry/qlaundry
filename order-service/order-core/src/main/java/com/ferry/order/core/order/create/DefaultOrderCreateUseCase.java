@@ -3,6 +3,13 @@ package com.ferry.order.core.order.create;
 import com.ferry.order.core.analytics.OrderAnalyticsEvent;
 import com.ferry.order.core.analytics.OrderAnalyticsPublisher;
 import com.ferry.order.core.analytics.OrderAnalyticsMessage;
+import com.ferry.order.core.tools.OrderAttachmentStorage;
+import com.ferry.order.domain.attachment.OrderAttachment;
+import com.ferry.order.domain.attachment.OrderAttachmentFile;
+import com.ferry.order.domain.attachment.OrderAttachmentKey;
+import com.ferry.order.domain.attachment.OrderAttachmentObject;
+import com.ferry.order.domain.attachment.OrderAttachmentType;
+import com.ferry.order.domain.common.exception.InvalidOrderAttachmentException;
 import com.ferry.order.domain.analytics.OrderAnalyticsEventType;
 import com.ferry.order.domain.common.AddressLine;
 import com.ferry.order.domain.common.Email;
@@ -42,11 +49,13 @@ public class DefaultOrderCreateUseCase implements OrderCreateUseCase{
 	private final OrderCustomerGateway customerGateway;
 	private final OrderPromotionGateway promotionGateway;
 	private final OrderAnalyticsPublisher publisher;
+	private final OrderAttachmentStorage attachmentStorage;
 
 	@Override
 	public void execute(OrderCreateRequest request, OrderAuthPrincipal principal, OrderCreatePresenter presenter){
 		request.validate();
 		TenantId tenantId = new TenantId(principal.tenantId());
+		List<UploadedAttachment> attachments = uploadedAttachments(request.attachmentKeys(), tenantId);
 		String customerId = verifiedCustomerId(request.customerId(), tenantId);
 		LaundryServiceId serviceId = new LaundryServiceId(request.serviceId());
 		LaundryService service = gateway.findServiceById(serviceId, tenantId)
@@ -70,7 +79,7 @@ public class DefaultOrderCreateUseCase implements OrderCreateUseCase{
 				pickupAt, estimatedDeliveryAt, new Note(request.notes()), principal.userId());
 		Set<String> codes = distinctCodes(request.promoCodes());
 		if(codes.isEmpty()){
-			presenter.present(persist(request, order, List.of(), List.of(), principal));
+			presenter.present(persist(request, order, List.of(), List.of(), attachments, principal));
 			return;
 		}
 		OrderPromotionSaga saga = OrderPromotionSaga.open(tenantId.value(), order.orderNumberValue(),
@@ -80,7 +89,7 @@ public class DefaultOrderCreateUseCase implements OrderCreateUseCase{
 		try{
 			AppliedPromotionList applied = applyPromotionsToOrder(order, redemptions);
 			OrderCreateResponse response = persist(request, applied.order(), redemptions, applied.granted(),
-					principal);
+					attachments, principal);
 			promotionGateway.markSagaCommittedAfterCommit(saga.commit(principal.userId()));
 			presenter.present(response);
 		}catch(RuntimeException e){
@@ -92,10 +101,15 @@ public class DefaultOrderCreateUseCase implements OrderCreateUseCase{
 	private OrderCreateResponse persist(OrderCreateRequest request, Order order,
 	                                    List<PromotionRedemptionHttpResponse> redemptions,
 	                                    List<Money> grantedAmounts,
+	                                    List<UploadedAttachment> attachments,
 	                                    OrderAuthPrincipal principal){
 		Order saved = gateway.save(order);
 		List<OrderPromotion> promotions = savePromotions(saved, redemptions, grantedAmounts, principal);
 		List<OrderItem> items = saveItems(request, saved, principal);
+		for(UploadedAttachment attachment : attachments){
+			gateway.save(OrderAttachment.attach(saved.id(), OrderAttachmentType.DROP_OFF, attachment.key(),
+					attachment.versionId(), principal.userId()));
+		}
 		Order current = Boolean.TRUE.equals(request.pickedUpImmediately())
 				? gateway.markPickedUp(saved, principal) : saved;
 		publisher.publish(publisher.save(OrderAnalyticsEvent.order(OrderAnalyticsEventType.ORDER_CREATED,
@@ -190,6 +204,35 @@ public class DefaultOrderCreateUseCase implements OrderCreateUseCase{
 		return saved;
 	}
 
+	private List<UploadedAttachment> uploadedAttachments(List<String> attachmentKeys, TenantId tenantId){
+		if(attachmentKeys == null){
+			return List.of();
+		}
+		Set<String> keys = new LinkedHashSet<>();
+		for(String key : attachmentKeys){
+			if(key != null && !key.isBlank()){
+				keys.add(key.trim());
+			}
+		}
+		int max = OrderAttachmentType.DROP_OFF.getMaxPerOrder();
+		if(keys.size() > max){
+			throw new InvalidOrderAttachmentException("An order can have at most " + max + " photos");
+		}
+		String folder = OrderAttachmentKey.folder(tenantId.value());
+		List<UploadedAttachment> uploaded = new ArrayList<>(keys.size());
+		for(String value : keys){
+			OrderAttachmentKey key = OrderAttachmentKey.within(folder, value);
+			if(gateway.isAttached(key)){
+				throw new InvalidOrderAttachmentException("This photo is already attached to an order");
+			}
+			OrderAttachmentObject stored = attachmentStorage.find(key.value())
+					.orElseThrow(() -> new NotFoundException("Photo upload not found"));
+			new OrderAttachmentFile(stored.contentType(), stored.contentLength());
+			uploaded.add(new UploadedAttachment(key, stored.versionId()));
+		}
+		return uploaded;
+	}
+
 	private String verifiedCustomerId(String customerId, TenantId tenantId){
 		if(customerId == null || customerId.isBlank()){
 			return null;
@@ -225,6 +268,9 @@ public class DefaultOrderCreateUseCase implements OrderCreateUseCase{
 	}
 
 	private record AppliedPromotionList(Order order, List<Money> granted){
+	}
+
+	private record UploadedAttachment(OrderAttachmentKey key, String versionId){
 	}
 
 }

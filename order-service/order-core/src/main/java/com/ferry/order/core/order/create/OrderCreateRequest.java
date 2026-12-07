@@ -32,7 +32,8 @@ public record OrderCreateRequest(
 	Long estimatedDeliveryAt,
 	String notes,
 	List<String> promoCodes,
-	Boolean pickedUpImmediately) implements OrderValidation{
+	Boolean pickedUpImmediately,
+	List<String> attachmentKeys) implements OrderValidation{
 
 	public record Item(
 		@NotNull ClothingType type,

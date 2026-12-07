@@ -41,6 +41,12 @@ export function useOrders() {
 			[replaceOrder],
 	);
 
+	const completeOrder = useCallback(
+			async (orderId: string, proof: File | null): Promise<Order> =>
+					replaceOrder(await useCases.completeOrder(orderId, proof)),
+			[replaceOrder],
+	);
+
 	const changeMachines = useCallback(
 			async (orderId: string, machineIds: string[]): Promise<Order> =>
 					replaceOrder(await useCases.changeMachines(orderId, machineIds)),
@@ -63,8 +69,8 @@ export function useOrders() {
 	}, []);
 
 	return {
-		orders, loading, error, hasNext, hasPrev, refresh, goNext, goPrevious, loadOrder, updateStatus, changeMachines,
-		changeStaffs, cancelOrder, viewInvoice,
+		orders, loading, error, hasNext, hasPrev, refresh, goNext, goPrevious, loadOrder, updateStatus, completeOrder,
+		changeMachines, changeStaffs, cancelOrder, viewInvoice,
 	};
 }
 
@@ -110,7 +116,10 @@ export function useMachineOptions() {
  * every visit purely to reach `placeOrder`.
  */
 export function usePlaceOrder() {
-	const placeOrder = useCallback((input: CreateOrderInput): Promise<Order> => useCases.placeOrder(input), []);
+	const placeOrder = useCallback(
+			(input: CreateOrderInput, photos: File[] = []): Promise<Order> => useCases.placeOrder(input, photos),
+			[],
+	);
 	return {placeOrder};
 }
 

@@ -5,6 +5,7 @@
 
 import {env} from '@/core/config/env';
 import {httpClient} from '@/core/http/httpClient';
+import type {SignedUploadTicket} from '@/core/media/signedUpload';
 import type {Page} from '@/core/pagination/Pagination';
 import type {
 	InvoiceLink,
@@ -20,6 +21,8 @@ import type {
 	ClothingType,
 	CreateOrderInput,
 	Order,
+	OrderAttachment,
+	OrderAttachmentType,
 	OrderPriority,
 	OrderStatus,
 	PaymentMethod,
@@ -65,6 +68,14 @@ interface OrderApiItem {
 	items: { type: string; label: string | null; quantity: number }[];
 	machines?: OrderMachineApiItem[];
 	staffs?: OrderStaffApiItem[];
+	attachments?: OrderAttachmentApiItem[];
+}
+
+interface OrderAttachmentApiItem {
+	attachmentId: string;
+	type: string;
+	url: string | null;
+	createdAt: number;
 }
 
 interface OrderMachineApiItem {
@@ -177,6 +188,16 @@ function toOrder(item: OrderApiItem): Order {
 		estimatedDelivery: toIso(item.estimatedDeliveryAt),
 		completedAt: item.completedAt ? toIso(item.completedAt) : undefined,
 		machines: item.machines?.map(toOrderMachine),
+		attachments: item.attachments?.map(toOrderAttachment),
+	};
+}
+
+function toOrderAttachment(item: OrderAttachmentApiItem): OrderAttachment {
+	return {
+		id: item.attachmentId,
+		type: item.type.toLowerCase() as OrderAttachmentType,
+		url: item.url,
+		createdAt: toIso(item.createdAt),
 	};
 }
 
@@ -313,6 +334,7 @@ export class OrderRepositoryImpl implements OrderRepository {
 			notes: input.notes,
 			promoCodes: input.promoCodes,
 			pickedUpImmediately: input.pickedUpImmediately,
+			attachmentKeys: input.attachmentKeys,
 		});
 		return toOrder(res);
 	}
@@ -329,6 +351,7 @@ export class OrderRepositoryImpl implements OrderRepository {
 			...(input.status === 'in_progress'
 				? {machineIds: input.machineIds ?? [], staffIds: input.staffIds ?? []}
 				: {}),
+			...(input.status === 'completed' && input.proofKey ? {proofKey: input.proofKey} : {}),
 		});
 		return this.getOrderById(input.orderId);
 	}
@@ -371,6 +394,10 @@ export class OrderRepositoryImpl implements OrderRepository {
 	async changeStaffs(orderId: string, staffIds: string[]): Promise<Order> {
 		await httpClient.patch<{ id: string }>(ORDER_ENDPOINTS.assignStaffs, {orderId, staffIds});
 		return this.getOrderById(orderId);
+	}
+
+	async requestAttachmentUpload(contentType: string, contentLength: number): Promise<SignedUploadTicket> {
+		return httpClient.post<SignedUploadTicket>(ORDER_ENDPOINTS.attachmentUploadUrl, {contentType, contentLength});
 	}
 }
 

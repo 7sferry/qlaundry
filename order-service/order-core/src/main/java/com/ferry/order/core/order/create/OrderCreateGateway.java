@@ -1,5 +1,7 @@
 package com.ferry.order.core.order.create;
 
+import com.ferry.order.domain.attachment.OrderAttachment;
+import com.ferry.order.domain.attachment.OrderAttachmentKey;
 import com.ferry.order.domain.order.Order;
 import com.ferry.order.domain.order.OrderItem;
 import com.ferry.order.domain.order.OrderPromotion;
@@ -25,4 +27,8 @@ public interface OrderCreateGateway{
 	OrderPromotion save(OrderPromotion promotion);
 
 	Order markPickedUp(Order order, OrderAuthPrincipal principal);
+
+	boolean isAttached(OrderAttachmentKey objectKey);
+
+	OrderAttachment save(OrderAttachment attachment);
 }

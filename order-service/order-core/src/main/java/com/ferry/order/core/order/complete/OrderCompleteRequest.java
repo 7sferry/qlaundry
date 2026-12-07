@@ -10,5 +10,6 @@ import jakarta.validation.constraints.NotBlank;
 
 public record OrderCompleteRequest(
 	@NotBlank String orderId,
-	String staffNotes) implements OrderValidation{
+	String staffNotes,
+	String proofKey) implements OrderValidation{
 }

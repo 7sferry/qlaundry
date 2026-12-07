@@ -1,5 +1,7 @@
 package com.ferry.order.core.order.complete;
 
+import com.ferry.order.domain.attachment.OrderAttachment;
+import com.ferry.order.domain.attachment.OrderAttachmentKey;
 import com.ferry.order.domain.order.Order;
 import com.ferry.order.domain.order.OrderId;
 import com.ferry.order.domain.order.OrderItem;
@@ -22,4 +24,8 @@ public interface OrderCompleteGateway{
 	List<OrderItem> findItemsByOrderId(OrderId orderId);
 
 	List<OrderPromotion> findPromotionsByOrderId(OrderId orderId);
+
+	boolean isAttached(OrderAttachmentKey objectKey);
+
+	OrderAttachment save(OrderAttachment attachment);
 }

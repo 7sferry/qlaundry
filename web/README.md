@@ -24,8 +24,8 @@ Aplikasi web QLaundry untuk mengelola order, pelanggan, layanan, promo, staf, da
 | `/login` | Login |
 | `/forgot-password` | Reset password: username → emailed OTP → new password |
 | `/dashboard` | Today's and this month's numbers, growth, status distribution, today's pickups/deliveries |
-| `/orders/new` | Create an order: customer search, items, weight, priority, promo codes, "picked up immediately" |
-| `/orders/history` | Order list with filters, status changes, payment, "view invoice" (opens the PDF in a new tab); "Start process" and "Change machines" pick the machines an order runs on, then "Start process" asks for the staff (empty = you) and "Change staff" re-assigns them |
+| `/orders/new` | Create an order: customer search, items, weight, priority, promo codes, up to 3 optional photos, "picked up immediately" |
+| `/orders/history` | Order list with filters, status changes, payment, "view invoice" (opens the PDF in a new tab); "Start process" and "Change machines" pick the machines an order runs on, then "Start process" asks for the staff (empty = you) and "Change staff" re-assigns them; "Complete" asks for an optional proof photo, and the order's photos open full size from the detail drawer |
 | `/customers` | Customer book with order count, total spend and last order |
 | `/services` | Laundry service price list (editing is super-staff only) |
 | `/machines` | Washers, dryers and irons, with which order each one is busy on (editing is super-staff only, no delete) |
@@ -38,6 +38,8 @@ Aplikasi web QLaundry untuk mengelola order, pelanggan, layanan, promo, staf, da
 On every signed-in page, the topbar bell shows unread staff notifications ("X assigned you to order …"), and new ones pop up bottom-left for a few seconds. Both come live over Server-Sent Events, and clicking one opens the order on `/orders/history`. A tab that stays in the background for a minute closes its stream and reopens it, catching up on anything missed, when you come back to it.
 
 The sidebar shows the tenant logo top-left and your profile photo bottom-left, falling back to the QLaundry icon and your initials. Photos are cropped and converted to a 256×256 WebP in the browser, then uploaded straight to the storage bucket through a signed link. Choosing or removing a photo only changes the preview; nothing is uploaded or deleted until you click **Save changes**, and **Cancel** discards it.
+
+Order photos are resized in the browser so their longest side is at most 1024 px (a smaller image keeps its size, the proportions never change), saved as WebP at quality 0.75, and uploaded straight to the bucket through a signed link when you click **Create order** or **Complete order**.
 
 All UI text is English; money is IDR (`formatCurrency`, `id-ID` locale).
 

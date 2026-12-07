@@ -1,6 +1,7 @@
 package com.ferry.order.gateway.order;
 
 import com.ferry.order.core.order.detail.OrderDetailGateway;
+import com.ferry.order.domain.attachment.OrderAttachment;
 import com.ferry.order.domain.order.Order;
 import com.ferry.order.domain.order.OrderId;
 import com.ferry.order.domain.order.OrderItem;
@@ -8,11 +9,13 @@ import com.ferry.order.domain.order.OrderMachine;
 import com.ferry.order.domain.order.OrderPromotion;
 import com.ferry.order.domain.order.OrderStaff;
 import com.ferry.order.domain.tenant.TenantId;
+import com.ferry.order.gateway.order.entity.OrderAttachmentJpa;
 import com.ferry.order.gateway.order.entity.OrderItemJpa;
 import com.ferry.order.gateway.order.entity.OrderJpa;
 import com.ferry.order.gateway.order.entity.OrderMachineJpa;
 import com.ferry.order.gateway.order.entity.OrderPromotionJpa;
 import com.ferry.order.gateway.order.entity.OrderStaffJpa;
+import com.ferry.order.gateway.order.repository.OrderAttachmentJpaRepository;
 import com.ferry.order.gateway.order.repository.OrderItemJpaRepository;
 import com.ferry.order.gateway.order.repository.OrderJpaRepository;
 import com.ferry.order.gateway.order.repository.OrderMachineJpaRepository;
@@ -37,6 +40,14 @@ public class JpaOrderDetailGateway implements OrderDetailGateway{
 	private final OrderMachineJpaRepository orderMachineJpaRepository;
 	private final OrderStaffJpaRepository orderStaffJpaRepository;
 	private final CryptoTool cryptoTool;
+	private final OrderAttachmentJpaRepository orderAttachmentJpaRepository;
+
+	@Override
+	public List<OrderAttachment> findAttachmentsByOrderId(OrderId orderId){
+		return orderAttachmentJpaRepository.findByOrderIdAndDeletedIsFalseOrderById(orderId.value()).stream()
+				.map(OrderAttachmentJpa::construct)
+				.toList();
+	}
 
 	@Override
 	public Optional<Order> findById(OrderId orderId, TenantId tenantId){

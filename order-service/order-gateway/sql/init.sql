@@ -59,6 +59,9 @@ INSERT INTO machine_types (id, name) VALUES (1, 'WASHER');
 INSERT INTO machine_types (id, name) VALUES (2, 'DRYER');
 INSERT INTO machine_types (id, name) VALUES (3, 'IRONER');
 
+INSERT INTO order_attachment_types (id, name) VALUES (1, 'DROP_OFF');
+INSERT INTO order_attachment_types (id, name) VALUES (2, 'COMPLETION_PROOF');
+
 -- Default laundry service price list (mirrors web/'s old orderFallbackData.ts).
 -- laundry_services is tenant-scoped (tenant_id NOT NULL), so this is a per-tenant
 -- seed, not a global lookup like the tables above — replace REPLACE_WITH_TENANT_ID

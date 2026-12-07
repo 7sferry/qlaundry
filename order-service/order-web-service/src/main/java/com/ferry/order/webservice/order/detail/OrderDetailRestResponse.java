@@ -38,7 +38,8 @@ public record OrderDetailRestResponse(
 	long createdAt,
 	List<Item> items,
 	List<Machine> machines,
-	List<Staff> staffs){
+	List<Staff> staffs,
+	List<Attachment> attachments){
 
 	public record Item(
 		String type,
@@ -63,6 +64,14 @@ public record OrderDetailRestResponse(
 
 	public record Staff(
 		String staffId){
+
+	}
+
+	public record Attachment(
+		String attachmentId,
+		String type,
+		String url,
+		long createdAt){
 
 	}
 

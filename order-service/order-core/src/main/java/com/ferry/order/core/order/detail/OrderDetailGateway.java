@@ -1,5 +1,6 @@
 package com.ferry.order.core.order.detail;
 
+import com.ferry.order.domain.attachment.OrderAttachment;
 import com.ferry.order.domain.order.Order;
 import com.ferry.order.domain.order.OrderId;
 import com.ferry.order.domain.order.OrderItem;
@@ -26,4 +27,6 @@ public interface OrderDetailGateway{
 	List<OrderMachine> findMachinesByOrderId(OrderId orderId);
 
 	List<OrderStaff> findStaffsByOrderId(OrderId orderId);
+
+	List<OrderAttachment> findAttachmentsByOrderId(OrderId orderId);
 }

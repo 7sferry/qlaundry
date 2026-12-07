@@ -3,6 +3,8 @@ import type {MachineOptionFilters, OrderRepository, StaffOptionFilters} from '..
 import type {CreateOrderInput, Order, UpdateOrderStatusInput} from '../domain/Order';
 import type {LaundryService} from '../domain/Service';
 import type {MachineOption} from '../domain/Machine';
+import type {SignedUploadTicket} from '@/core/media/signedUpload';
+import {PHOTO_CONTENT_TYPE, PHOTO_MAX_BYTES} from '@/core/media/photoImage';
 import {orderUseCases} from './OrderUseCases';
 
 const mockOrder: Order = {
@@ -73,6 +75,32 @@ const mockOrderWithStaffs: Order = {
 	staffs: [{staffId: 'stf_1', name: 'Siti Aminah'}],
 };
 
+const mockTicket: SignedUploadTicket = {
+	objectKey: 'order/attachment/tnt_1/photo.webp',
+	uploadUrl: 'https://b2.example/put?sig=x',
+	headers: {'Content-Type': 'image/webp'},
+	expiresAt: 1_765_000_000_000,
+};
+
+let ticketCount = 0;
+
+const placeInput: CreateOrderInput = {
+	customerName: 'Rina',
+	customerPhone: '+6281234500011',
+	customerAddress: 'Jl. Melati 3',
+	serviceId: 'svc_1',
+	items: [],
+	quantity: 2,
+	priority: 'normal',
+	paymentMethod: 'cash',
+	pickupDate: '2026-12-07T10:00:00Z',
+	estimatedDelivery: '2026-12-08T10:00:00Z',
+};
+
+function photo(name: string): File {
+	return new File(['raw'], name, {type: 'image/jpeg'});
+}
+
 function makeRepo(): { repo: OrderRepository; fns: Record<string, ReturnType<typeof vi.fn>> } {
 	const fns = {
 		getOrders: vi.fn().mockResolvedValue(mockOrderPage),
@@ -86,6 +114,10 @@ function makeRepo(): { repo: OrderRepository; fns: Record<string, ReturnType<typ
 		changeMachines: vi.fn().mockResolvedValue(mockOrderWithMachines),
 		getStaffOptions: vi.fn().mockResolvedValue(mockStaffPage),
 		changeStaffs: vi.fn().mockResolvedValue(mockOrderWithStaffs),
+		requestAttachmentUpload: vi.fn().mockImplementation(async () => ({
+			...mockTicket,
+			objectKey: `order/attachment/tnt_1/photo-${++ticketCount}.webp`,
+		})),
 	};
 	return {repo: fns as unknown as OrderRepository, fns};
 }
@@ -254,5 +286,97 @@ describe('orderUseCases', () => {
 
 		await expect(useCases.changeStaffs('ord_1', ['stf_1']))
 				.rejects.toThrow('Staff can only be changed while the order is in progress');
+	});
+	it('placeOrder without photos sends the input untouched and uploads nothing', async () => {
+		const {repo, fns} = makeRepo();
+		const convert = vi.fn();
+		const upload = vi.fn();
+		const useCases = orderUseCases(repo, convert, upload);
+
+		await useCases.placeOrder(placeInput, []);
+
+		expect(convert).not.toHaveBeenCalled();
+		expect(fns.requestAttachmentUpload).not.toHaveBeenCalled();
+		expect(fns.createOrder).toHaveBeenCalledWith(placeInput);
+	});
+
+	it('placeOrder converts and uploads each photo, then creates the order with their keys', async () => {
+		const {repo, fns} = makeRepo();
+		const converted = new Blob(['webp'], {type: PHOTO_CONTENT_TYPE});
+		const convert = vi.fn().mockResolvedValue(converted);
+		const upload = vi.fn().mockResolvedValue(undefined);
+		const useCases = orderUseCases(repo, convert, upload);
+		ticketCount = 0;
+
+		await useCases.placeOrder(placeInput, [photo('front.jpg'), photo('back.jpg')]);
+
+		expect(convert).toHaveBeenCalledTimes(2);
+		expect(fns.requestAttachmentUpload).toHaveBeenCalledWith(PHOTO_CONTENT_TYPE, converted.size);
+		expect(upload).toHaveBeenCalledTimes(2);
+		expect(fns.createOrder).toHaveBeenCalledWith({
+			...placeInput,
+			attachmentKeys: ['order/attachment/tnt_1/photo-1.webp', 'order/attachment/tnt_1/photo-2.webp'],
+		});
+	});
+
+	it('placeOrder rejects more than three photos before uploading anything', async () => {
+		const {repo, fns} = makeRepo();
+		const convert = vi.fn();
+		const useCases = orderUseCases(repo, convert, vi.fn());
+
+		await expect(useCases.placeOrder(placeInput, [photo('a.jpg'), photo('b.jpg'), photo('c.jpg'), photo('d.jpg')]))
+				.rejects.toThrow('An order can have at most 3 photos.');
+		expect(convert).not.toHaveBeenCalled();
+		expect(fns.createOrder).not.toHaveBeenCalled();
+	});
+
+	it('placeOrder refuses a photo that is still too large after resizing', async () => {
+		const {repo, fns} = makeRepo();
+		const convert = vi.fn().mockResolvedValue(new Blob([new Uint8Array(PHOTO_MAX_BYTES + 1)], {type: PHOTO_CONTENT_TYPE}));
+		const useCases = orderUseCases(repo, convert, vi.fn());
+
+		await expect(useCases.placeOrder(placeInput, [photo('huge.jpg')]))
+				.rejects.toThrow('A photo is still too large after resizing. Try another image.');
+		expect(fns.requestAttachmentUpload).not.toHaveBeenCalled();
+		expect(fns.createOrder).not.toHaveBeenCalled();
+	});
+
+	it('placeOrder does not create the order when an upload fails', async () => {
+		const {repo, fns} = makeRepo();
+		const convert = vi.fn().mockResolvedValue(new Blob(['webp'], {type: PHOTO_CONTENT_TYPE}));
+		const upload = vi.fn().mockRejectedValue(new Error('Photo upload failed (403). Try again.'));
+		const useCases = orderUseCases(repo, convert, upload);
+
+		await expect(useCases.placeOrder(placeInput, [photo('front.jpg')]))
+				.rejects.toThrow('Photo upload failed (403). Try again.');
+		expect(fns.createOrder).not.toHaveBeenCalled();
+	});
+
+	it('completeOrder without a proof completes the order without uploading', async () => {
+		const {repo, fns} = makeRepo();
+		const convert = vi.fn();
+		const useCases = orderUseCases(repo, convert, vi.fn());
+
+		await useCases.completeOrder('ord_1', null);
+
+		expect(convert).not.toHaveBeenCalled();
+		expect(fns.updateOrderStatus).toHaveBeenCalledWith({orderId: 'ord_1', status: 'completed'});
+	});
+
+	it('completeOrder uploads the proof and sends its key with the completion', async () => {
+		const {repo, fns} = makeRepo();
+		const convert = vi.fn().mockResolvedValue(new Blob(['webp'], {type: PHOTO_CONTENT_TYPE}));
+		const upload = vi.fn().mockResolvedValue(undefined);
+		const useCases = orderUseCases(repo, convert, upload);
+		ticketCount = 0;
+
+		await useCases.completeOrder('ord_1', photo('handover.jpg'));
+
+		expect(upload).toHaveBeenCalledOnce();
+		expect(fns.updateOrderStatus).toHaveBeenCalledWith({
+			orderId: 'ord_1',
+			status: 'completed',
+			proofKey: 'order/attachment/tnt_1/photo-1.webp',
+		});
 	});
 });

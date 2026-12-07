@@ -3,11 +3,17 @@ package com.ferry.order.core.order.complete;
 import com.ferry.order.core.analytics.OrderAnalyticsEvent;
 import com.ferry.order.core.analytics.OrderAnalyticsPublisher;
 import com.ferry.order.core.analytics.OrderAnalyticsMessage;
+import com.ferry.order.core.tools.OrderAttachmentStorage;
+import com.ferry.order.domain.attachment.OrderAttachment;
+import com.ferry.order.domain.attachment.OrderAttachmentKey;
+import com.ferry.order.domain.attachment.OrderAttachmentObject;
+import com.ferry.order.domain.attachment.OrderAttachmentType;
 import com.ferry.order.domain.analytics.OrderAnalyticsAggregate;
 import com.ferry.order.domain.analytics.OrderAnalyticsEventType;
 import com.ferry.order.domain.common.FullName;
 import com.ferry.order.domain.common.Money;
 import com.ferry.order.domain.common.Phone;
+import com.ferry.order.domain.common.exception.InvalidOrderAttachmentException;
 import com.ferry.order.domain.common.exception.InvalidOrderStatusException;
 import com.ferry.order.domain.common.exception.NotFoundException;
 import com.ferry.order.domain.order.Order;
@@ -34,6 +40,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.BDDSoftAssertions.thenSoftly;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
@@ -53,11 +60,16 @@ class DefaultOrderCompleteUseCaseTest{
 	private static final String STAFF_ID = "01STAFFBUDIHARTONO0000000";
 	private static final String ORDER_ID = "01ORDERSETRIKA00000000000";
 	private static final String ORDER_NUMBER = "INV-20260818-4KX9QP";
+	private static final String PROOF_KEY = "order/attachment/" + TENANT_ID + "/01JPROOFKENANGA0000000000.webp";
 
 	@Mock
 	OrderCompleteGateway gateway;
 	@Mock
 	OrderAnalyticsPublisher publisher;
+	@Mock
+	OrderAttachmentStorage attachmentStorage;
+	@Captor
+	ArgumentCaptor<OrderAttachment> attachmentCaptor;
 	@Captor
 	ArgumentCaptor<OrderAnalyticsEvent> analyticsCaptor;
 	@InjectMocks
@@ -78,7 +90,7 @@ class DefaultOrderCompleteUseCaseTest{
 				.build();
 
 		thenSoftly(softly -> softly.thenThrownBy(() ->
-						useCase.execute(new OrderCompleteRequest(" ", null), principal, presenter))
+						useCase.execute(new OrderCompleteRequest(" ", null, null), principal, presenter))
 				.isInstanceOf(ConstraintViolationException.class));
 
 		then(gateway).shouldHaveNoInteractions();
@@ -95,7 +107,7 @@ class DefaultOrderCompleteUseCaseTest{
 				.findById(any(OrderId.class), any(TenantId.class));
 
 		thenSoftly(softly -> softly.thenThrownBy(() ->
-						useCase.execute(new OrderCompleteRequest(ORDER_ID, null), principal, presenter))
+						useCase.execute(new OrderCompleteRequest(ORDER_ID, null, null), principal, presenter))
 				.isInstanceOf(NotFoundException.class)
 				.hasMessage("Order Not Found"));
 
@@ -143,7 +155,7 @@ class DefaultOrderCompleteUseCaseTest{
 				.findById(any(OrderId.class), any(TenantId.class));
 
 		thenSoftly(softly -> softly.thenThrownBy(() ->
-						useCase.execute(new OrderCompleteRequest(ORDER_ID, null), principal, presenter))
+						useCase.execute(new OrderCompleteRequest(ORDER_ID, null, null), principal, presenter))
 				.isInstanceOf(InvalidOrderStatusException.class)
 				.hasMessage("Cannot change order status from PENDING to COMPLETED"));
 
@@ -193,7 +205,7 @@ class DefaultOrderCompleteUseCaseTest{
 				TENANT_ID, ORDER_ID, 1, "{}", STAFF_ID)).given(publisher)
 				.save(any(OrderAnalyticsEvent.class));
 
-		useCase.execute(new OrderCompleteRequest(ORDER_ID, "handed over at the counter"), principal, presenter);
+		useCase.execute(new OrderCompleteRequest(ORDER_ID, "handed over at the counter", null), principal, presenter);
 
 		then(publisher).should()
 				.save(analyticsCaptor.capture());
@@ -264,7 +276,7 @@ class DefaultOrderCompleteUseCaseTest{
 				TENANT_ID, ORDER_ID, 1, "{}", STAFF_ID)).given(publisher)
 				.save(any(OrderAnalyticsEvent.class));
 
-		useCase.execute(new OrderCompleteRequest(ORDER_ID, null), principal, presenter);
+		useCase.execute(new OrderCompleteRequest(ORDER_ID, null, null), principal, presenter);
 
 		then(gateway).should()
 				.save(orderCaptor.capture());
@@ -272,6 +284,258 @@ class DefaultOrderCompleteUseCaseTest{
 		thenSoftly(softly -> {
 			softly.then(orderCaptor.getValue().status()).isEqualTo(OrderStatus.COMPLETED);
 			softly.then(orderCaptor.getValue().paymentStatus()).isEqualTo(PaymentStatus.PAID);
+		});
+	}
+
+	@Test
+	void givenNoProofKey_thenCompletesWithoutAttachingAProof(){
+		Instant now = Instant.now();
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		Order order = Order.builder()
+				.id(ORDER_ID)
+				.orderNumber(new OrderNumber(ORDER_NUMBER))
+				.tenantId(TENANT_ID)
+				.customerName(new FullName("yoga pratama"))
+				.customerPhone(new Phone("+6281277001122"))
+				.serviceId("01SERVICEKILOAN0000000000")
+				.serviceName("Cuci Kiloan")
+				.unit(ServiceUnit.ITEM)
+				.unitPrice(Money.of(7000L))
+				.quantity(3)
+				.subtotal(Money.of(21000L))
+				.discount(Money.ZERO)
+				.totalPrice(Money.of(21000L))
+				.priority(OrderPriority.NORMAL)
+				.paymentMethod(PaymentMethod.CASH)
+				.paymentStatus(PaymentStatus.PAID)
+				.status(OrderStatus.OUT_FOR_DELIVERY)
+				.pickupAt(now)
+				.estimatedDeliveryAt(now.plusSeconds(86400))
+				.deleted(false)
+				.createdAt(now)
+				.createdBy(STAFF_ID)
+				.updatedAt(now)
+				.updatedBy(STAFF_ID)
+				.build();
+		willReturn(Optional.of(order)).given(gateway)
+				.findById(any(OrderId.class), any(TenantId.class));
+		willAnswer(invocation -> invocation.<Order>getArgument(0)).given(gateway)
+				.save(any(Order.class));
+
+		useCase.execute(new OrderCompleteRequest(ORDER_ID, null, "  "), principal, presenter);
+
+		then(gateway).should(never())
+				.save(any(OrderAttachment.class));
+		then(attachmentStorage).shouldHaveNoInteractions();
+	}
+
+	@Test
+	void givenProofKeyOfAnotherTenant_thenThrowsInvalidOrderAttachmentException(){
+		Instant now = Instant.now();
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		Order order = Order.builder()
+				.id(ORDER_ID)
+				.orderNumber(new OrderNumber(ORDER_NUMBER))
+				.tenantId(TENANT_ID)
+				.customerName(new FullName("yoga pratama"))
+				.customerPhone(new Phone("+6281277001122"))
+				.serviceId("01SERVICEKILOAN0000000000")
+				.serviceName("Cuci Kiloan")
+				.unit(ServiceUnit.ITEM)
+				.unitPrice(Money.of(7000L))
+				.quantity(3)
+				.subtotal(Money.of(21000L))
+				.discount(Money.ZERO)
+				.totalPrice(Money.of(21000L))
+				.priority(OrderPriority.NORMAL)
+				.paymentMethod(PaymentMethod.CASH)
+				.paymentStatus(PaymentStatus.UNPAID)
+				.status(OrderStatus.OUT_FOR_DELIVERY)
+				.pickupAt(now)
+				.estimatedDeliveryAt(now.plusSeconds(86400))
+				.deleted(false)
+				.createdAt(now)
+				.createdBy(STAFF_ID)
+				.updatedAt(now)
+				.updatedBy(STAFF_ID)
+				.build();
+		willReturn(Optional.of(order)).given(gateway)
+				.findById(any(OrderId.class), any(TenantId.class));
+		OrderCompleteRequest request = new OrderCompleteRequest(ORDER_ID, null,
+				"order/attachment/01TENANTANGGREK0000000000/01JPROOFANGGREK0000000000.webp");
+
+		thenSoftly(softly -> softly.thenThrownBy(() -> useCase.execute(request, principal, presenter))
+				.isInstanceOf(InvalidOrderAttachmentException.class)
+				.hasMessage("Photo object key does not belong to this tenant"));
+
+		then(attachmentStorage).shouldHaveNoInteractions();
+		then(gateway).should(never())
+				.save(any(Order.class));
+	}
+
+	@Test
+	void givenProofAlreadyAttachedToAnOrder_thenThrowsInvalidOrderAttachmentException(){
+		Instant now = Instant.now();
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		Order order = Order.builder()
+				.id(ORDER_ID)
+				.orderNumber(new OrderNumber(ORDER_NUMBER))
+				.tenantId(TENANT_ID)
+				.customerName(new FullName("yoga pratama"))
+				.customerPhone(new Phone("+6281277001122"))
+				.serviceId("01SERVICEKILOAN0000000000")
+				.serviceName("Cuci Kiloan")
+				.unit(ServiceUnit.ITEM)
+				.unitPrice(Money.of(7000L))
+				.quantity(3)
+				.subtotal(Money.of(21000L))
+				.discount(Money.ZERO)
+				.totalPrice(Money.of(21000L))
+				.priority(OrderPriority.NORMAL)
+				.paymentMethod(PaymentMethod.CASH)
+				.paymentStatus(PaymentStatus.UNPAID)
+				.status(OrderStatus.OUT_FOR_DELIVERY)
+				.pickupAt(now)
+				.estimatedDeliveryAt(now.plusSeconds(86400))
+				.deleted(false)
+				.createdAt(now)
+				.createdBy(STAFF_ID)
+				.updatedAt(now)
+				.updatedBy(STAFF_ID)
+				.build();
+		willReturn(Optional.of(order)).given(gateway)
+				.findById(any(OrderId.class), any(TenantId.class));
+		willReturn(true).given(gateway)
+				.isAttached(any(OrderAttachmentKey.class));
+
+		thenSoftly(softly -> softly.thenThrownBy(() ->
+						useCase.execute(new OrderCompleteRequest(ORDER_ID, null, PROOF_KEY), principal, presenter))
+				.isInstanceOf(InvalidOrderAttachmentException.class)
+				.hasMessage("This photo is already attached to an order"));
+
+		then(attachmentStorage).shouldHaveNoInteractions();
+		then(gateway).should(never())
+				.save(any(Order.class));
+	}
+
+	@Test
+	void givenProofThatWasNeverUploaded_thenThrowsNotFoundException(){
+		Instant now = Instant.now();
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		Order order = Order.builder()
+				.id(ORDER_ID)
+				.orderNumber(new OrderNumber(ORDER_NUMBER))
+				.tenantId(TENANT_ID)
+				.customerName(new FullName("yoga pratama"))
+				.customerPhone(new Phone("+6281277001122"))
+				.serviceId("01SERVICEKILOAN0000000000")
+				.serviceName("Cuci Kiloan")
+				.unit(ServiceUnit.ITEM)
+				.unitPrice(Money.of(7000L))
+				.quantity(3)
+				.subtotal(Money.of(21000L))
+				.discount(Money.ZERO)
+				.totalPrice(Money.of(21000L))
+				.priority(OrderPriority.NORMAL)
+				.paymentMethod(PaymentMethod.CASH)
+				.paymentStatus(PaymentStatus.UNPAID)
+				.status(OrderStatus.OUT_FOR_DELIVERY)
+				.pickupAt(now)
+				.estimatedDeliveryAt(now.plusSeconds(86400))
+				.deleted(false)
+				.createdAt(now)
+				.createdBy(STAFF_ID)
+				.updatedAt(now)
+				.updatedBy(STAFF_ID)
+				.build();
+		willReturn(Optional.of(order)).given(gateway)
+				.findById(any(OrderId.class), any(TenantId.class));
+		willReturn(Optional.empty()).given(attachmentStorage)
+				.find(anyString());
+
+		thenSoftly(softly -> softly.thenThrownBy(() ->
+						useCase.execute(new OrderCompleteRequest(ORDER_ID, null, PROOF_KEY), principal, presenter))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Photo upload not found"));
+
+		then(gateway).should(never())
+				.save(any(Order.class));
+	}
+
+	@Test
+	void givenUploadedProof_thenCompletesTheOrderAndAttachesTheProof(){
+		Instant now = Instant.now();
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		Order order = Order.builder()
+				.id(ORDER_ID)
+				.orderNumber(new OrderNumber(ORDER_NUMBER))
+				.tenantId(TENANT_ID)
+				.customerName(new FullName("yoga pratama"))
+				.customerPhone(new Phone("+6281277001122"))
+				.serviceId("01SERVICEKILOAN0000000000")
+				.serviceName("Cuci Kiloan")
+				.unit(ServiceUnit.ITEM)
+				.unitPrice(Money.of(7000L))
+				.quantity(3)
+				.subtotal(Money.of(21000L))
+				.discount(Money.ZERO)
+				.totalPrice(Money.of(21000L))
+				.priority(OrderPriority.NORMAL)
+				.paymentMethod(PaymentMethod.CASH)
+				.paymentStatus(PaymentStatus.UNPAID)
+				.status(OrderStatus.OUT_FOR_DELIVERY)
+				.pickupAt(now)
+				.estimatedDeliveryAt(now.plusSeconds(86400))
+				.deleted(false)
+				.createdAt(now)
+				.createdBy(STAFF_ID)
+				.updatedAt(now)
+				.updatedBy(STAFF_ID)
+				.build();
+		willReturn(Optional.of(order)).given(gateway)
+				.findById(any(OrderId.class), any(TenantId.class));
+		willReturn(Optional.of(new OrderAttachmentObject("image/webp", 210_944L, "4_zkenanga_proof_v1")))
+				.given(attachmentStorage)
+				.find(PROOF_KEY);
+		willAnswer(invocation -> invocation.<Order>getArgument(0)).given(gateway)
+				.save(any(Order.class));
+
+		useCase.execute(new OrderCompleteRequest(ORDER_ID, null, PROOF_KEY), principal, presenter);
+
+		then(gateway).should()
+				.save(orderCaptor.capture());
+		then(gateway).should()
+				.save(attachmentCaptor.capture());
+
+		OrderAttachment proof = attachmentCaptor.getValue();
+
+		thenSoftly(softly -> {
+			softly.then(orderCaptor.getValue().status()).isEqualTo(OrderStatus.COMPLETED);
+			softly.then(proof.orderId()).isEqualTo(ORDER_ID);
+			softly.then(proof.type()).isEqualTo(OrderAttachmentType.COMPLETION_PROOF);
+			softly.then(proof.objectKey()).isEqualTo(PROOF_KEY);
+			softly.then(proof.versionId()).isEqualTo("4_zkenanga_proof_v1");
+			softly.then(proof.createdBy()).isEqualTo(STAFF_ID);
 		});
 	}
 

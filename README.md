@@ -10,6 +10,7 @@ A multi-tenant laundry management system: each laundry business (a *tenant*) man
 - **Price list** — laundry services priced per kg or per unit, with categories, estimated hours and an optional express option (its own hours and price multiplier).
 - **Machines** — the laundry's washers, dryers and irons. Staff pick the machines an order runs on when they start processing it and can swap them while it is in progress; a machine can't be on two in-progress orders at once.
 - **Orders** — walk-in or registered customers, itemised clothing, express priority, pickup and delivery times, a status workflow (confirm → pickup → process → ready → deliver → complete, or cancel), and cash payment.
+- **Order photos** — up to 3 optional photos of the garments when an order is created, and 1 optional proof photo when it is completed. The browser shrinks each to a WebP of at most 1024 px on its longest side (smaller images keep their size, the proportions never change) and uploads it to the same private B2 bucket as profile photos; the order detail shows them as thumbnails that open full size.
 - **Staff notifications** — a staff member assigned to an order (by someone else or by themselves) gets a live pop-up and a bell badge, pushed over Server-Sent Events. Clicking one opens the order.
 - **Daily schedule** — today's due pickups and deliveries.
 - **Invoices** — a PDF per order, opened in the browser through a 1-hour signed link.
@@ -179,7 +180,7 @@ Every secret in an `application*.yaml` is written as `${ENV_VAR:dev default}`, t
 | `APP_CRYPTO_BLIND_INDEX_KEY` | user, order, notification | HMAC key for blind indexes (each service has its own) | dev key |
 | `APP_TOKEN_PRIVATE_KEY` | user | Ed25519 private key that signs access tokens | dev key |
 | `TURNSTILE_SECRET_KEY` | user | Cloudflare Turnstile secret | *required* |
-| `APP_STORAGE_B2_KEYID`, `APP_STORAGE_B2_APPLICATIONKEY` | user | Backblaze B2 application key | *required* |
+| `APP_STORAGE_B2_KEYID`, `APP_STORAGE_B2_APPLICATIONKEY` | user, order | Backblaze B2 application key (the same bucket and key for both) | *required* |
 | `APP_INTERNAL_USERSERVICE_APIKEY` | order | `<clientId>:<version>:<secret>` sent to user-service `/internal/` | dev key |
 | `APP_INTERNAL_PROMOTIONSERVICE_APIKEY` | order | the same, sent to promotion-service | dev key |
 | `APP_INVOICE_LINK_SECRET` | order | HMAC secret for signed invoice links | dev key |
@@ -190,12 +191,12 @@ Every secret in an `application*.yaml` is written as `${ENV_VAR:dev default}`, t
 
 Changing a crypto key or the token key on an existing database or session store makes the old data unreadable or the old tokens invalid; rotate them as the service READMEs describe instead of swapping them. `application-local.yaml` files are gitignored (`*local.*`), so real values for your own machine can sit there as defaults; never put them in `application.yaml`.
 
-### Avatar storage (Backblaze B2)
+### Photo storage (Backblaze B2)
 
-Staff photos and tenant logos need a Backblaze B2 bucket; without one the app runs, but changing a photo answers 503. The free tier (10 GB stored, 2,500 downloads a day) is enough. In the Backblaze web console:
+Staff photos, tenant logos and order photos need a Backblaze B2 bucket; without one the app runs, but changing a profile photo, or creating/completing an order with a photo, answers 503. The free tier (10 GB stored, 2,500 downloads a day) is enough. In the Backblaze web console:
 
 1. Create a **private** bucket (here `qlaundry`, endpoint `s3.us-east-005.backblazeb2.com`) with default encryption **SSE-B2**. Under **Caps & Alerts**, set every daily cap to $0 so nothing is ever billed.
-2. Create an **application key** limited to that bucket with **Read and Write** access. Start user-service with `APP_STORAGE_B2_KEYID` and `APP_STORAGE_B2_APPLICATIONKEY` set to it (never put them in yaml). Endpoint, region and bucket default to the values above in every profile and can be overridden with `APP_STORAGE_B2_ENDPOINT`, `APP_STORAGE_B2_REGION` and `APP_STORAGE_B2_BUCKET`.
+2. Create an **application key** limited to that bucket with **Read and Write** access. Start user-service and order-service with `APP_STORAGE_B2_KEYID` and `APP_STORAGE_B2_APPLICATIONKEY` set to it (never put them in yaml). Endpoint, region and bucket default to the values above in every profile and can be overridden with `APP_STORAGE_B2_ENDPOINT`, `APP_STORAGE_B2_REGION` and `APP_STORAGE_B2_BUCKET`.
 3. The bucket needs a CORS rule that lets the browser `PUT` to signed URLs, and a lifecycle rule that removes hidden file versions. The web console can't add custom headers to a CORS rule, so set both through the B2 native API with your **master** key, which is needed to change bucket settings (PowerShell 7):
 
 ```powershell

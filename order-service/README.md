@@ -46,9 +46,10 @@ PATCH  /order/assignMachines    {orderId, machineIds}   IN_PROGRESS only; replac
 PATCH  /order/assignStaffs      {orderId, staffIds?}   IN_PROGRESS only; replaces the order's staff (omitted/[] → the calling staff)
 PATCH  /order/ready             {orderId, staffNotes?}
 PATCH  /order/deliver           {orderId, staffNotes?}
-PATCH  /order/complete          {orderId, staffNotes?}
+PATCH  /order/complete          {orderId, staffNotes?, proofKey?}   proofKey = an uploaded proof photo (optional)
 PATCH  /order/cancel            {orderId, staffNotes?}   reason goes in staffNotes
 PUT    /order/payment           {orderId, paymentMethod?}   records cash received → PAID
+POST   /order/attachment/uploadUrl  {contentType, contentLength}   → {objectKey, uploadUrl, headers, expiresAt}
 ```
 
 `POST /order/create` body:
@@ -56,13 +57,14 @@ PUT    /order/payment           {orderId, paymentMethod?}   records cash receive
 ```
 {customerId?, customerName, customerPhone, customerEmail?, customerAddress?,
  serviceId, items[], quantity, weightKg?, discount, priority, paymentMethod,
- pickupAt?, estimatedDeliveryAt?, notes?, promoCodes?, pickedUpImmediately?}
+ pickupAt?, estimatedDeliveryAt?, notes?, promoCodes?, pickedUpImmediately?, attachmentKeys?}
 ```
 
 - **Customer**: leave `customerId` empty for a walk-in. A given `customerId` is checked with user-service and must belong to your tenant (else 404). The customer's name and contact details, and the service's name and price, are copied onto the order so the invoice never changes afterwards.
 - **Price** is always computed by the server: price per unit × weight (per-kg services, `weightKg` required) or × quantity, × the express multiplier for `EXPRESS` orders (a service without express rejects them with a 400), minus `discount` and any promo codes. The total can't go below zero.
 - **Payment** is cash only for now. Any other `paymentMethod` is a 400.
 - **Promo codes**: `promoCodes` is a set, so several codes can be stacked. They are redeemed in one call to promotion-service. Any rejected code fails the whole order (400), and promotion-service being unreachable is a 503. Responses list what each code granted under `promotions: [{promotionId, code, discountAmount}]`, and `discount` is the total of the manual discount plus every promo.
+- **Photos**: `attachmentKeys` lists up to 3 photos already uploaded through `/order/attachment/uploadUrl` (see "Order photos" below). More than 3, a key outside your tenant's folder or one already on an order is a 400; a key that was never uploaded is a 404.
 - **`pickedUpImmediately: true`** creates the order and moves it straight to `PICKED_UP` (through `CONFIRMED`) in the same request.
 - Enum values travel as their exact names (`"EXPRESS"`, `"IN_PROGRESS"`, `"BED_LINEN"`). Unknown values are a 400.
 
@@ -77,6 +79,8 @@ any non-final status → CANCELLED
 An illegal move is a 400. `COMPLETED` and `CANCELLED` are final.
 
 **Machines on an order**: `/order/process` takes the machines the order runs on (optional; none is allowed). While the order is `IN_PROGRESS`, `/order/assignMachines` swaps them. Every id must be an active machine of your tenant (else 404), and a machine already on another `IN_PROGRESS` order is a 409 naming that order. A machine is freed as soon as its order leaves `IN_PROGRESS`. `/order/detail` lists them under `machines: [{machineId, name, type}]`, with the name as it was when assigned.
+
+**Order photos**: up to 3 drop-off photos on create and 1 optional proof photo on complete, stored in the Backblaze B2 bucket user-service uses for avatars (same `APP_STORAGE_B2_*` variables). The browser asks `/order/attachment/uploadUrl` for a 5-minute signed `PUT` (WebP only, 1 byte – 400 KB, both signed in), uploads straight to B2 with exactly the returned `headers`, then sends the returned `objectKey` with `/order/create` (`attachmentKeys`) or `/order/complete` (`proofKey`). The server checks the key is in `order/attachment/<your tenant>/`, not already used, and really uploaded as a WebP within the limit. `/order/detail` lists them under `attachments: [{attachmentId, type: DROP_OFF|COMPLETION_PROOF, url, createdAt}]`, each `url` a 1-hour signed download link (`null` if it couldn't be signed). Photos are never deleted; an upload that never makes it onto an order stays in the bucket.
 
 **Order numbers** look like `INV-20261015-…`, dated in the tenant's time zone.
 
@@ -135,9 +139,10 @@ It is safe to rerun. Reconciliation queries are in [`analytics-service/analytics
 
 ## Setup notes
 
-- **Seed data**: `order-gateway/sql/init.sql` (statuses, priorities, payment methods/statuses, clothing types, units, categories, saga statuses, analytics lookups, notification lookups, machine types). Until the analytics lookups are seeded, every order write fails; until the notification lookups are seeded, start process and change staff fail; until the machine types are seeded, `/machine/create` fails.
+- **Seed data**: `order-gateway/sql/init.sql` (statuses, priorities, payment methods/statuses, clothing types, units, categories, saga statuses, analytics lookups, notification lookups, machine types, order attachment types). Until the analytics lookups are seeded, every order write fails; until the notification lookups are seeded, start process and change staff fail; until the machine types are seeded, `/machine/create` fails; until the order attachment types are seeded, creating or completing an order with a photo fails.
 - **Dependencies**: user-service (`:8101`) for orders with a `customerId`, and promotion-service (`:8104`) for orders with `promoCodes`. Walk-in orders without promo codes need neither.
 - **Internal API keys**: `app.internal.user-service.api-key` and `app.internal.promotion-service.api-key`, each `order:<version>:<secret>`. The callees must have the matching digests in Redis (see the root README).
+- **Photo storage**: `app.storage.b2.*` (endpoint, region, bucket default to the shared `qlaundry` bucket; keys only from `APP_STORAGE_B2_KEYID`/`APP_STORAGE_B2_APPLICATIONKEY`). Without keys the service still starts, and only photo calls answer 503.
 - **Encryption**: the customer contact snapshot on each order is AES-256-GCM-encrypted (`app.crypto.*`).
 - The invoice template is `order-gateway/src/main/resources/templates/invoice/order-invoice.html`.
 

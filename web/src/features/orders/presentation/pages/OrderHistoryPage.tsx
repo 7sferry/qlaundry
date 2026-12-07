@@ -27,8 +27,11 @@ import {useAuth} from '@/features/auth/presentation/useAuth';
 import {useMachineOptions, useOrders, useStaffOptions} from '../useOrders';
 import MachinePickerModal from '../components/MachinePickerModal';
 import StaffPickerModal from '../components/StaffPickerModal';
-import type {Order, OrderStatus} from '../../domain/Order';
-import {CLOTHING_TYPE_LABELS, ORDER_STATUS_LABELS} from '../../domain/Order';
+import CompleteOrderModal from '../components/CompleteOrderModal';
+import OrderPhotoImage from '../components/OrderPhotoImage';
+import PhotoLightbox from '../components/PhotoLightbox';
+import type {Order, OrderAttachment, OrderStatus} from '../../domain/Order';
+import {CLOTHING_TYPE_LABELS, ORDER_ATTACHMENT_TYPE_LABELS, ORDER_STATUS_LABELS} from '../../domain/Order';
 import {MACHINE_TYPE_LABELS} from '../../domain/Machine';
 import type {OrderSortBy} from '../../domain/OrderRepository';
 
@@ -67,6 +70,14 @@ const NEXT_STATUS_LABEL: Partial<Record<OrderStatus, string>> = {
 	out_for_delivery: 'Complete',
 };
 
+function orderPhotos(order: Order): OrderAttachment[] {
+	const photos = order.attachments ?? [];
+	return [
+		...photos.filter((photo) => photo.type === 'drop_off'),
+		...photos.filter((photo) => photo.type === 'completion_proof'),
+	];
+}
+
 interface MachinePickerTarget {
 	order: Order;
 	mode: 'start' | 'change';
@@ -81,8 +92,8 @@ interface StaffPickerTarget {
 export default function OrderHistoryPage() {
 	const navigate = useNavigate();
 	const {
-		orders, loading, hasNext, hasPrev, refresh, goNext, goPrevious, loadOrder, updateStatus, changeMachines,
-		changeStaffs, cancelOrder, viewInvoice,
+		orders, loading, hasNext, hasPrev, refresh, goNext, goPrevious, loadOrder, updateStatus, completeOrder,
+		changeMachines, changeStaffs, cancelOrder, viewInvoice,
 	} = useOrders();
 	const machineOptions = useMachineOptions();
 	const staffOptions = useStaffOptions();
@@ -94,6 +105,10 @@ export default function OrderHistoryPage() {
 	const [staffTarget, setStaffTarget] = useState<StaffPickerTarget | null>(null);
 	const [staffSession, setStaffSession] = useState(0);
 	const [staffSubmitting, setStaffSubmitting] = useState(false);
+	const [completeTarget, setCompleteTarget] = useState<Order | null>(null);
+	const [completeSession, setCompleteSession] = useState(0);
+	const [completing, setCompleting] = useState(false);
+	const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
 	const [search, setSearch] = useState('');
 	const [openingInvoice, setOpeningInvoice] = useState(false);
@@ -136,6 +151,8 @@ export default function OrderHistoryPage() {
 		setSortBy(by);
 		setSortDir(dir);
 	}, []);
+
+	const closeLightbox = useCallback(() => setLightboxIndex(null), []);
 
 	const [searchParams, setSearchParams] = useSearchParams();
 	const linkedOrderId = searchParams.get('orderId');
@@ -186,6 +203,11 @@ export default function OrderHistoryPage() {
 			openMachinePicker(order, 'start');
 			return;
 		}
+		if (next === 'completed') {
+			setCompleteTarget(order);
+			setCompleteSession((session) => session + 1);
+			return;
+		}
 		try {
 			showInDrawer(await updateStatus({orderId: order.id, status: next}));
 			toast.success(`Order ${order.orderNumber} status updated: ${ORDER_STATUS_LABELS[next]}`);
@@ -232,6 +254,25 @@ export default function OrderHistoryPage() {
 		} finally {
 			setStaffSubmitting(false);
 		}
+	};
+
+	const handleCompleteConfirm = async (proof: File | null) => {
+		if (!completeTarget) return;
+		setCompleting(true);
+		try {
+			showInDrawer(await completeOrder(completeTarget.id, proof));
+			toast.success(`Order ${completeTarget.orderNumber} status updated: ${ORDER_STATUS_LABELS.completed}`);
+			setCompleteTarget(null);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : 'Failed to complete order.');
+		} finally {
+			setCompleting(false);
+		}
+	};
+
+	const closeDrawer = () => {
+		setSelectedOrder(null);
+		setLightboxIndex(null);
 	};
 
 	const handleViewInvoice = async (order: Order) => {
@@ -418,7 +459,7 @@ export default function OrderHistoryPage() {
 
 				<Drawer
 						open={!!selectedOrder}
-						onClose={() => setSelectedOrder(null)}
+						onClose={closeDrawer}
 						title={selectedOrder ? `Order ${selectedOrder.orderNumber}` : ''}
 						subtitle={selectedOrder ? ORDER_STATUS_LABELS[selectedOrder.status] : ''}
 						width="520px"
@@ -547,6 +588,35 @@ export default function OrderHistoryPage() {
 									)}
 								</div>
 
+								{!!selectedOrder.attachments?.length && (
+										<div className="detail-section">
+											<h4>Photos</h4>
+											{(['drop_off', 'completion_proof'] as const).map((type) => {
+												const photos = orderPhotos(selectedOrder).filter((photo) => photo.type === type);
+												if (photos.length === 0) return null;
+												return (
+														<div key={type} className="photo-group">
+															<small className="photo-group__label">{ORDER_ATTACHMENT_TYPE_LABELS[type]}</small>
+															<div className="photo-thumbs">
+																{photos.map((photo) => (
+																		<button
+																				key={photo.id}
+																				type="button"
+																				className="photo-thumb"
+																				aria-label={`Open ${ORDER_ATTACHMENT_TYPE_LABELS[type].toLowerCase()} photo`}
+																				onClick={() => setLightboxIndex(orderPhotos(selectedOrder).indexOf(photo))}
+																		>
+																			<OrderPhotoImage key={photo.url ?? photo.id} src={photo.url}
+																			                 alt={ORDER_ATTACHMENT_TYPE_LABELS[type]}/>
+																		</button>
+																))}
+															</div>
+														</div>
+												);
+											})}
+										</div>
+								)}
+
 								<div className="detail-section">
   							<h4>Payment</h4>
 									<div className="detail-grid">
@@ -652,6 +722,23 @@ export default function OrderHistoryPage() {
 						onSearch={(search) => void staffOptions.load(search)}
 						onCancel={() => setStaffTarget(null)}
 						onConfirm={(staffIds) => void handleStaffConfirm(staffIds)}
+				/>
+
+				{completeTarget && (
+						<CompleteOrderModal
+								key={completeSession}
+								order={completeTarget}
+								submitting={completing}
+								onClose={() => setCompleteTarget(null)}
+								onConfirm={(proof) => void handleCompleteConfirm(proof)}
+						/>
+				)}
+
+				<PhotoLightbox
+						photos={selectedOrder ? orderPhotos(selectedOrder) : []}
+						index={lightboxIndex}
+						onClose={closeLightbox}
+						onNavigate={setLightboxIndex}
 				/>
 
 				<ConfirmDialog

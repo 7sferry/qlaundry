@@ -104,6 +104,16 @@ app:
     blind-index-key: '${APP_CRYPTO_BLIND_INDEX_KEY:Uo9OFf9tX0mfZ0K3hM4EQvVKlbUYnDXfJf6bMLTHBSM=}'
     keys:
       v1: '${APP_CRYPTO_KEYS_V1:p6UBqZ5cTflVJyYQZgpQoxKF8L3vJhhkPFbBBIm2Wt0=}'
+  storage:
+    b2:
+      # same bucket as user-service's avatars; order photos live under order/attachment/<tenantId>/
+      endpoint: '${APP_STORAGE_B2_ENDPOINT:https://s3.us-east-005.backblazeb2.com}'
+      region: ${APP_STORAGE_B2_REGION:us-east-005}
+      bucket: ${APP_STORAGE_B2_BUCKET:qlaundry}
+      key-id: ${APP_STORAGE_B2_KEYID:}
+      application-key: ${APP_STORAGE_B2_APPLICATIONKEY:}
+      upload-ttl: 5m
+      download-ttl: 1h
   invoice:
     link:
       # HMAC secret behind the short-lived presigned invoice link (GET /invoice/pdf?token=…). The link is

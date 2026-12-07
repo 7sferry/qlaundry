@@ -21,7 +21,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 public class OrderWebExceptionHandler{
 
 	@ExceptionHandler({InvalidOrderStatusException.class, InvalidOrderStateException.class,
-			UnsupportedPaymentMethodException.class, ConstraintViolationException.class})
+			UnsupportedPaymentMethodException.class, InvalidOrderAttachmentException.class,
+			ConstraintViolationException.class})
 	ProblemDetail handleBadRequest(RuntimeException e){
 		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
@@ -47,7 +48,8 @@ public class OrderWebExceptionHandler{
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
 	}
 
-	@ExceptionHandler({HttpClientException.class, PromotionUnavailableException.class})
+	@ExceptionHandler({HttpClientException.class, PromotionUnavailableException.class,
+			OrderAttachmentStorageException.class})
 	ProblemDetail handleCustomerVerificationError(RuntimeException e){
 		log.atError().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,

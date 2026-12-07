@@ -5,6 +5,8 @@ import com.ferry.order.core.order.confirm.OrderConfirmUseCase;
 import com.ferry.order.core.order.create.OrderCreateGateway;
 import com.ferry.order.core.order.pickup.OrderPickupRequest;
 import com.ferry.order.core.order.pickup.OrderPickupUseCase;
+import com.ferry.order.domain.attachment.OrderAttachment;
+import com.ferry.order.domain.attachment.OrderAttachmentKey;
 import com.ferry.order.domain.order.Order;
 import com.ferry.order.domain.order.OrderItem;
 import com.ferry.order.domain.order.OrderPromotion;
@@ -12,9 +14,11 @@ import com.ferry.order.domain.service.LaundryService;
 import com.ferry.order.domain.service.LaundryServiceId;
 import com.ferry.order.domain.tenant.TenantId;
 import com.ferry.order.domain.token.OrderAuthPrincipal;
+import com.ferry.order.gateway.order.entity.OrderAttachmentJpa;
 import com.ferry.order.gateway.order.entity.OrderItemJpa;
 import com.ferry.order.gateway.order.entity.OrderJpa;
 import com.ferry.order.gateway.order.entity.OrderPromotionJpa;
+import com.ferry.order.gateway.order.repository.OrderAttachmentJpaRepository;
 import com.ferry.order.gateway.order.repository.OrderItemJpaRepository;
 import com.ferry.order.gateway.order.repository.OrderJpaRepository;
 import com.ferry.order.gateway.order.repository.OrderPromotionJpaRepository;
@@ -41,6 +45,21 @@ public class JpaOrderCreateGateway implements OrderCreateGateway{
 	private final CryptoTool cryptoTool;
 	private final OrderConfirmUseCase orderConfirmUseCase;
 	private final OrderPickupUseCase orderPickupUseCase;
+	private final OrderAttachmentJpaRepository orderAttachmentJpaRepository;
+
+	@Override
+	public boolean isAttached(OrderAttachmentKey objectKey){
+		return orderAttachmentJpaRepository.existsByObjectKey(objectKey.value());
+	}
+
+	@Override
+	public OrderAttachment save(OrderAttachment attachment){
+		String id = idGenerator.generateId();
+		OrderJpa order = orderJpaRepository.getReferenceById(attachment.orderId());
+		OrderAttachmentJpa saved = orderAttachmentJpaRepository.save(
+				OrderAttachmentJpa.construct(id, attachment, order));
+		return OrderAttachmentJpa.construct(saved);
+	}
 
 	@Override
 	public Optional<LaundryService> findServiceById(LaundryServiceId serviceId, TenantId tenantId){

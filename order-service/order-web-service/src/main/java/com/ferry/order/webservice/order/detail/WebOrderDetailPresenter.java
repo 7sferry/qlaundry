@@ -3,6 +3,7 @@ package com.ferry.order.webservice.order.detail;
 import com.ferry.order.core.order.detail.OrderDetailPresenter;
 import com.ferry.order.core.order.detail.OrderDetailResponse;
 import com.ferry.order.domain.order.Order;
+import com.ferry.order.webservice.order.detail.OrderDetailRestResponse.Attachment;
 import com.ferry.order.webservice.order.detail.OrderDetailRestResponse.Item;
 import com.ferry.order.webservice.order.detail.OrderDetailRestResponse.Machine;
 import com.ferry.order.webservice.order.detail.OrderDetailRestResponse.Promotion;
@@ -36,7 +37,11 @@ public class WebOrderDetailPresenter implements OrderDetailPresenter{
 		List<Staff> staffs = response.staffs().stream()
 				.map(o -> new Staff(o.staffId()))
 				.toList();
-		responseEntity = ResponseEntity.ok(new OrderDetailRestResponse(order.id(), order.orderNumberValue(),
+		List<Attachment> attachments = response.attachments().stream()
+				.map(o -> new Attachment(o.attachment().id(), o.attachment().type().name(), o.url(),
+						o.attachment().createdAt().toEpochMilli()))
+				.toList();
+		responseEntity =ResponseEntity.ok(new OrderDetailRestResponse(order.id(), order.orderNumberValue(),
 				order.customerId(), order.customerNameValue(), order.customerPhoneValue(),
 				order.customerEmailValue(), order.customerAddressValue(), order.serviceId(), order.serviceName(),
 				order.unit().name(), order.unitPrice().value(), order.quantity(), order.weightKg(),
@@ -45,7 +50,7 @@ public class WebOrderDetailPresenter implements OrderDetailPresenter{
 				order.status().name(), order.notesValue(), order.staffNotesValue(),
 				order.pickupAt().toEpochMilli(), order.estimatedDeliveryAt().toEpochMilli(),
 				order.completedAt() == null ? null : order.completedAt().toEpochMilli(),
-				order.createdAt().toEpochMilli(), items, machines, staffs));
+				order.createdAt().toEpochMilli(), items, machines, staffs, attachments));
 	}
 
 }

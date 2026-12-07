@@ -25,6 +25,8 @@ import com.ferry.order.core.machine.update.DefaultMachineUpdateUseCase;
 import com.ferry.order.core.machine.update.MachineUpdateGateway;
 import com.ferry.order.core.machine.update.MachineUpdateUseCase;
 import com.ferry.order.core.order.assignmachines.DefaultOrderAssignMachinesUseCase;
+import com.ferry.order.core.order.attachment.uploadurl.DefaultOrderAttachmentUploadUrlUseCase;
+import com.ferry.order.core.order.attachment.uploadurl.OrderAttachmentUploadUrlUseCase;
 import com.ferry.order.core.order.assignmachines.OrderAssignMachinesGateway;
 import com.ferry.order.core.order.assignmachines.OrderAssignMachinesUseCase;
 import com.ferry.order.core.order.assignstaffs.DefaultOrderAssignStaffsUseCase;
@@ -79,6 +81,7 @@ import com.ferry.order.core.service.list.LaundryServiceListUseCase;
 import com.ferry.order.core.service.update.DefaultLaundryServiceUpdateUseCase;
 import com.ferry.order.core.service.update.LaundryServiceUpdateGateway;
 import com.ferry.order.core.service.update.LaundryServiceUpdateUseCase;
+import com.ferry.order.core.tools.OrderAttachmentStorage;
 import com.ferry.order.gateway.analytics.*;
 import com.ferry.order.gateway.analytics.repository.OrderAnalyticsEventJpaRepository;
 import com.ferry.order.gateway.notification.DefaultOrderNotificationStreamWriter;
@@ -101,6 +104,7 @@ import com.ferry.order.gateway.service.JpaLaundryServiceDeleteGateway;
 import com.ferry.order.gateway.service.JpaLaundryServiceListGateway;
 import com.ferry.order.gateway.service.JpaLaundryServiceUpdateGateway;
 import com.ferry.order.gateway.service.repository.LaundryServiceJpaRepository;
+import com.ferry.order.gateway.storage.B2OrderAttachmentStorage;
 import com.ferry.order.webservice.analytics.sweep.OrderAnalyticsOutboxScheduler;
 import com.ferry.order.webservice.notification.sweep.OrderNotificationOutboxScheduler;
 import com.ferry.order.webservice.order.saga.OrderPromotionSagaScheduler;
@@ -128,10 +132,18 @@ import org.thymeleaf.ITemplateEngine;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
+import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -145,7 +157,7 @@ import java.util.Base64;
 @Slf4j
 @Configuration
 @Lazy
-@EnableConfigurationProperties(CryptoKeysProperties.class)
+@EnableConfigurationProperties({CryptoKeysProperties.class, OrderAttachmentStorageProperties.class})
 public class OrderWebConfig{
 
 	@Bean
@@ -258,17 +270,21 @@ public class OrderWebConfig{
 	                                      IdGenerator idGenerator,
 	                                      CryptoTool cryptoTool,
 	                                      OrderConfirmUseCase orderConfirmUseCase,
-	                                      OrderPickupUseCase orderPickupUseCase){
+	                                      OrderPickupUseCase orderPickupUseCase,
+	                                      OrderAttachmentJpaRepository orderAttachmentJpaRepository){
 		return new JpaOrderCreateGateway(orderJpaRepository, orderItemJpaRepository, orderPromotionJpaRepository,
-				laundryServiceJpaRepository, idGenerator, cryptoTool, orderConfirmUseCase, orderPickupUseCase);
+				laundryServiceJpaRepository, idGenerator, cryptoTool, orderConfirmUseCase, orderPickupUseCase,
+				orderAttachmentJpaRepository);
 	}
 
 	@Bean
 	OrderCreateUseCase orderCreateUseCase(OrderCreateGateway orderCreateGateway,
 	                                      OrderCustomerGateway customerGateway,
 	                                      OrderPromotionGateway promotionGateway,
-	                                      OrderAnalyticsPublisher analyticsEventPublisher){
-		return new DefaultOrderCreateUseCase(orderCreateGateway, customerGateway, promotionGateway, analyticsEventPublisher);
+	                                      OrderAnalyticsPublisher analyticsEventPublisher,
+	                                      OrderAttachmentStorage orderAttachmentStorage){
+		return new DefaultOrderCreateUseCase(orderCreateGateway, customerGateway, promotionGateway, analyticsEventPublisher,
+				orderAttachmentStorage);
 	}
 
 	@Bean
@@ -318,14 +334,54 @@ public class OrderWebConfig{
 	                                      OrderPromotionJpaRepository orderPromotionJpaRepository,
 	                                      OrderMachineJpaRepository orderMachineJpaRepository,
 	                                      OrderStaffJpaRepository orderStaffJpaRepository,
-	                                      CryptoTool cryptoTool){
+	                                      CryptoTool cryptoTool,
+	                                      OrderAttachmentJpaRepository orderAttachmentJpaRepository){
 		return new JpaOrderDetailGateway(orderJpaRepository, orderItemJpaRepository, orderPromotionJpaRepository,
-				orderMachineJpaRepository, orderStaffJpaRepository, cryptoTool);
+				orderMachineJpaRepository, orderStaffJpaRepository, cryptoTool, orderAttachmentJpaRepository);
 	}
 
 	@Bean
-	OrderDetailUseCase orderDetailUseCase(OrderDetailGateway orderDetailGateway){
-		return new DefaultOrderDetailUseCase(orderDetailGateway);
+	OrderDetailUseCase orderDetailUseCase(OrderDetailGateway orderDetailGateway,
+	                                      OrderAttachmentStorage orderAttachmentStorage){
+		return new DefaultOrderDetailUseCase(orderDetailGateway, orderAttachmentStorage);
+	}
+
+	@Bean
+	S3Client orderAttachmentS3Client(OrderAttachmentStorageProperties properties){
+		return S3Client.builder()
+				.endpointOverride(URI.create(properties.endpoint()))
+				.region(Region.of(properties.region()))
+				.credentialsProvider(orderAttachmentCredentials(properties))
+				.requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
+				.responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
+				.build();
+	}
+
+	@Bean
+	S3Presigner orderAttachmentS3Presigner(OrderAttachmentStorageProperties properties){
+		return S3Presigner.builder()
+				.endpointOverride(URI.create(properties.endpoint()))
+				.region(Region.of(properties.region()))
+				.credentialsProvider(orderAttachmentCredentials(properties))
+				.build();
+	}
+
+	private static AwsCredentialsProvider orderAttachmentCredentials(OrderAttachmentStorageProperties properties){
+		return () -> AwsBasicCredentials.create(properties.keyId(), properties.applicationKey());
+	}
+
+	@Bean
+	OrderAttachmentStorage orderAttachmentStorage(S3Client orderAttachmentS3Client,
+	                                              S3Presigner orderAttachmentS3Presigner,
+	                                              IdGenerator idGenerator,
+	                                              OrderAttachmentStorageProperties properties){
+		return new B2OrderAttachmentStorage(orderAttachmentS3Client, orderAttachmentS3Presigner, idGenerator,
+				properties.bucket(), properties.uploadTtl(), properties.downloadTtl());
+	}
+
+	@Bean
+	OrderAttachmentUploadUrlUseCase orderAttachmentUploadUrlUseCase(OrderAttachmentStorage orderAttachmentStorage){
+		return new DefaultOrderAttachmentUploadUrlUseCase(orderAttachmentStorage);
 	}
 
 	@Bean
@@ -502,15 +558,18 @@ public class OrderWebConfig{
 	OrderCompleteGateway orderCompleteGateway(OrderJpaRepository orderJpaRepository,
 	                                          OrderItemJpaRepository orderItemJpaRepository,
 	                                          OrderPromotionJpaRepository orderPromotionJpaRepository,
-	                                          CryptoTool cryptoTool){
+	                                          CryptoTool cryptoTool,
+	                                          OrderAttachmentJpaRepository orderAttachmentJpaRepository,
+	                                          IdGenerator idGenerator){
 		return new JpaOrderCompleteGateway(orderJpaRepository, orderItemJpaRepository, orderPromotionJpaRepository,
-				cryptoTool);
+				cryptoTool, orderAttachmentJpaRepository, idGenerator);
 	}
 
 	@Bean
 	OrderCompleteUseCase orderCompleteUseCase(OrderCompleteGateway orderCompleteGateway,
-	                                          OrderAnalyticsPublisher analyticsEventPublisher){
-		return new DefaultOrderCompleteUseCase(orderCompleteGateway, analyticsEventPublisher);
+	                                          OrderAnalyticsPublisher analyticsEventPublisher,
+	                                          OrderAttachmentStorage orderAttachmentStorage){
+		return new DefaultOrderCompleteUseCase(orderCompleteGateway, analyticsEventPublisher, orderAttachmentStorage);
 	}
 
 	@Bean

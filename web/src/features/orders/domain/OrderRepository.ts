@@ -4,6 +4,7 @@
  ************************/
 
 import type {Page, PaginationParams} from '@/core/pagination/Pagination';
+import type {SignedUploadTicket} from '@/core/media/signedUpload';
 import type {CreateOrderInput, Order, UpdateOrderStatusInput} from './Order';
 import type {LaundryService} from './Service';
 import type {MachineOption, MachineType} from './Machine';
@@ -54,4 +55,6 @@ export interface OrderRepository {
 	getStaffOptions(filters?: StaffOptionFilters): Promise<Page<StaffOption>>;
 
 	changeStaffs(orderId: string, staffIds: string[]): Promise<Order>;
+
+	requestAttachmentUpload(contentType: string, contentLength: number): Promise<SignedUploadTicket>;
 }
