@@ -74,7 +74,7 @@ describe('notificationUseCases', () => {
 
 	it('subscribe hands the handlers and abort signal to the repository', async () => {
 		const {repo, fns} = makeRepo();
-		const handlers: NotificationStreamHandlers = {onOpen: vi.fn(), onNotification: vi.fn()};
+		const handlers: NotificationStreamHandlers = {onOpen: vi.fn(), onNotification: vi.fn(), onEvicted: vi.fn()};
 		const controller = new AbortController();
 
 		await notificationUseCases(repo).subscribe(handlers, controller.signal);

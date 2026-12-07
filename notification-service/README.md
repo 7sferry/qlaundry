@@ -26,7 +26,7 @@ When staff are assigned to an order ("Start process" assigns everyone picked, in
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /notification/stream` | SSE stream for the signed-in staff member: a `ready` event on connect, a `notification` event per new notification, a keep-alive comment every 25 s |
+| `GET /notification/stream` | SSE stream for the signed-in staff member: a `ready` event on connect, a `notification` event per new notification, a keep-alive comment every 25 s, and an `evicted` event right before the server closes a stream pushed out by a newer one |
 | `GET /notification/list?after=&before=&pageSize=` | Your notifications, newest first, cursor-paginated |
 | `GET /notification/unreadCount` | `{count}` for the bell badge |
 | `PATCH /notification/read` | Mark one as read: `{notificationId}` |
@@ -42,7 +42,7 @@ When staff are assigned to an order ("Start process" assigns everyone picked, in
 | `app.notification.push.channel` | `notification:staff:push` | pub/sub fan-out channel |
 | `app.notification.sse.timeout` | `15m` | a stream is closed after this and the client reconnects |
 | `app.notification.sse.heartbeat-seconds` | `25` | keep-alive interval |
-| `app.notification.sse.max-connections-per-staff` | `5` | oldest tab is dropped beyond this |
+| `app.notification.sse.max-connections-per-staff` | `5` | oldest tab gets an `evicted` event and is dropped beyond this |
 | `app.token.public-key` | dev key | Ed25519 public key, same as the other verify-only services |
 
 ## Setup

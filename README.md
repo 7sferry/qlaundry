@@ -165,7 +165,7 @@ docker exec qlaundry-gateway nginx -s reload               # after editing nginx
 
 Go to **https://localhost:8100** (`http://` redirects there). Register a laundry, open the confirmation email in Mailpit, click the link, then log in.
 
-nginx serves the frontend (including Vite HMR) and forwards `/api/*` to the owning service with the `/api` prefix stripped (`/api/auth/staff/login` → `/auth/staff/login`), so the browser sees a single origin and there is no CORS. The frontend's base URL is `VITE_API_BASE_URL=/api` in `web/.env`. `/internal/*` endpoints are never proxied.
+nginx serves the frontend (including Vite HMR) and forwards `/api/*` to the owning service with the `/api` prefix stripped (`/api/auth/staff/login` → `/auth/staff/login`), so the browser sees a single origin and there is no CORS. It speaks HTTP/2, so every tab's notification stream shares one connection instead of using up the browser's six HTTP/1.1 connections per origin. The frontend's base URL is `VITE_API_BASE_URL=/api` in `web/.env`. `/internal/*` endpoints are never proxied.
 
 ### Configuration
 

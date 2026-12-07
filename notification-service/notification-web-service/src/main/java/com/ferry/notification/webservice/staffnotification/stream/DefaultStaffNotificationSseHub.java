@@ -21,6 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class DefaultStaffNotificationSseHub implements StaffNotificationSseHub{
 	private static final String READY_EVENT = "ready";
 	private static final String NOTIFICATION_EVENT = "notification";
+	private static final String EVICTED_EVENT = "evicted";
 	private static final String HEARTBEAT_COMMENT = "keep-alive";
 
 	private final Map<String, List<SseEmitter>> emittersByStaff = new ConcurrentHashMap<>();
@@ -51,7 +52,11 @@ public class DefaultStaffNotificationSseHub implements StaffNotificationSseHub{
 			}
 			return emitters;
 		});
-		evicted.forEach(SseEmitter::complete);
+		evicted.forEach(old -> {
+			if(deliver(key, old, SseEmitter.event().name(EVICTED_EVENT).data("{}", MediaType.APPLICATION_JSON))){
+				old.complete();
+			}
+		});
 		deliver(key, emitter, SseEmitter.event().name(READY_EVENT).data("{}", MediaType.APPLICATION_JSON));
 		return emitter;
 	}
@@ -76,13 +81,15 @@ public class DefaultStaffNotificationSseHub implements StaffNotificationSseHub{
 				emitters.forEach(emitter -> deliver(key, emitter, SseEmitter.event().comment(HEARTBEAT_COMMENT))));
 	}
 
-	private void deliver(String key, SseEmitter emitter, SseEmitter.SseEventBuilder event){
+	private boolean deliver(String key, SseEmitter emitter, SseEmitter.SseEventBuilder event){
 		try{
 			emitter.send(event);
+			return true;
 		}catch(IOException | IllegalStateException e){
 			log.atDebug().log(() -> "Dropping a closed notification stream: " + e.getMessage());
 			remove(key, emitter);
 			emitter.completeWithError(e);
+			return false;
 		}
 	}
 

@@ -40,6 +40,7 @@ const NOTIFICATION_TYPE_FROM_WIRE: Record<string, NotificationType> = {
 };
 
 const NOTIFICATION_STREAM_EVENT = 'notification';
+const EVICTED_STREAM_EVENT = 'evicted';
 
 function toStaffNotification(item: NotificationApiItem): StaffNotification | null {
 	const type = NOTIFICATION_TYPE_FROM_WIRE[item.type];
@@ -92,6 +93,10 @@ export class NotificationRepositoryImpl implements NotificationRepository {
 		return openEventStream(NOTIFICATION_ENDPOINTS.stream, {
 			onOpen: handlers.onOpen,
 			onEvent: ({event, data}) => {
+				if (event === EVICTED_STREAM_EVENT) {
+					handlers.onEvicted();
+					return;
+				}
 				if (event !== NOTIFICATION_STREAM_EVENT) return;
 				const notification = toStaffNotification(JSON.parse(data) as NotificationApiItem);
 				if (notification) handlers.onNotification(notification);

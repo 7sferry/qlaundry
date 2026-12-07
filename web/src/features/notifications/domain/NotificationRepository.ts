@@ -14,6 +14,7 @@ export interface NotificationListParams {
 export interface NotificationStreamHandlers {
 	onOpen: () => void;
 	onNotification: (notification: StaffNotification) => void;
+	onEvicted: () => void;
 }
 
 export interface NotificationRepository {

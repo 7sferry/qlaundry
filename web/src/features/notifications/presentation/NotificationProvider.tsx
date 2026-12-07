@@ -18,6 +18,7 @@ const useCases = notificationUseCases(notificationRepository);
 const BUBBLE_LIFETIME_MS = 6000;
 const RETRY_BASE_MS = 1000;
 const RETRY_MAX_MS = 30000;
+const HIDDEN_DISCONNECT_MS = 60000;
 
 function wait(ms: number, signal: AbortSignal): Promise<void> {
 	return new Promise((resolve) => {
@@ -26,6 +27,21 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 			clearTimeout(timer);
 			resolve();
 		}, {once: true});
+	});
+}
+
+function nextVisible(signal: AbortSignal): Promise<void> {
+	return new Promise((resolve) => {
+		const onChange = () => {
+			if (!document.hidden) finish();
+		};
+		const finish = () => {
+			document.removeEventListener('visibilitychange', onChange);
+			signal.removeEventListener('abort', finish);
+			resolve();
+		};
+		document.addEventListener('visibilitychange', onChange);
+		signal.addEventListener('abort', finish);
 	});
 }
 
@@ -71,9 +87,23 @@ const NotificationProvider: FC<{ children: ReactNode }> = ({children}) => {
 	useEffect(() => {
 		const controller = new AbortController();
 		const timers = bubbleTimers.current;
+		let connection: AbortController | null = null;
+		let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
+		const onVisibilityChange = () => {
+			clearTimeout(hiddenTimer);
+			if (document.hidden) hiddenTimer = setTimeout(() => connection?.abort(), HIDDEN_DISCONNECT_MS);
+		};
+		document.addEventListener('visibilitychange', onVisibilityChange);
 		const run = async () => {
 			let attempt = 0;
 			while (!controller.signal.aborted) {
+				if (document.hidden) {
+					await nextVisible(controller.signal);
+					continue;
+				}
+				const current = new AbortController();
+				connection = current;
+				let evicted = false;
 				try {
 					await useCases.subscribe({
 						onOpen: () => {
@@ -81,12 +111,26 @@ const NotificationProvider: FC<{ children: ReactNode }> = ({children}) => {
 							refreshSnapshot();
 						},
 						onNotification: receive,
-					}, controller.signal);
+						onEvicted: () => {
+							evicted = true;
+						},
+					}, AbortSignal.any([controller.signal, current.signal]));
 				} catch (err) {
 					if (controller.signal.aborted) return;
+					if (current.signal.aborted) {
+						attempt = 0;
+						continue;
+					}
 					if (err instanceof HttpError && err.status === 401) return;
 					setLoading(false);
 					setError(err instanceof Error ? err.message : 'Notifications are unavailable.');
+				} finally {
+					connection = null;
+				}
+				if (evicted) {
+					attempt = 0;
+					await nextVisible(controller.signal);
+					continue;
 				}
 				await wait(Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** attempt), controller.signal);
 				attempt += 1;
@@ -95,6 +139,8 @@ const NotificationProvider: FC<{ children: ReactNode }> = ({children}) => {
 		void run();
 		return () => {
 			controller.abort();
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+			clearTimeout(hiddenTimer);
 			timers.forEach(clearTimeout);
 			timers.clear();
 		};
