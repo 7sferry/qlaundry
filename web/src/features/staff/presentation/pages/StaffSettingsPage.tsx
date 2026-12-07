@@ -5,12 +5,15 @@
 
 import React, {useState} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {Card, Loading, PageHeader, useToast} from '@/core/ui';
+import {AvatarPicker, Card, Loading, PageHeader, useToast} from '@/core/ui';
 import {endSession} from '@/core/auth/endSession';
 import {useAuth} from '@/features/auth/presentation/useAuth';
 import {useOnceEffect} from '@/core/hooks/useOnceEffect';
+import {useAvatarDraft} from '@/core/hooks/useAvatarDraft';
 import {GetStaffUseCase} from '../../application/GetStaffUseCase';
 import {UpdateStaffUseCase} from '../../application/UpdateStaffUseCase';
+import {ChangeStaffAvatarUseCase} from '../../application/ChangeStaffAvatarUseCase';
+import {RemoveStaffAvatarUseCase} from '../../application/RemoveStaffAvatarUseCase';
 import {staffRepository} from '../../infrastructure/StaffRepositoryImpl';
 import StaffForm from '../components/StaffForm';
 import {type StaffFormData, emptyStaffForm} from '../components/staffFormData';
@@ -18,9 +21,11 @@ import type {UpdateStaffInput} from '../../domain/Staff';
 
 const getStaffUseCase = new GetStaffUseCase(staffRepository);
 const updateStaffUseCase = new UpdateStaffUseCase(staffRepository);
+const changeStaffAvatarUseCase = new ChangeStaffAvatarUseCase(staffRepository);
+const removeStaffAvatarUseCase = new RemoveStaffAvatarUseCase(staffRepository);
 
 export default function StaffSettingsPage() {
-	const {user} = useAuth();
+	const {user, refreshProfile} = useAuth();
 	const toast = useToast();
 	const navigate = useNavigate();
 
@@ -29,6 +34,7 @@ export default function StaffSettingsPage() {
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
+	const avatar = useAvatarDraft();
 
 	useOnceEffect(() => {
 		if (!user) return;
@@ -59,6 +65,15 @@ export default function StaffSettingsPage() {
 			e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
 	) => setForm((prev) => ({...prev, [key]: e.target.value}));
 
+	const saveAvatar = async (): Promise<boolean> => {
+		const {draft} = avatar;
+		if (draft.kind === 'keep') return false;
+		if (draft.kind === 'replace') await changeStaffAvatarUseCase.execute(draft.file);
+		else await removeStaffAvatarUseCase.execute();
+		avatar.reset();
+		return true;
+	};
+
 	const handleSave = async (e: React.SubmitEvent<HTMLFormElement>) => {
 		e.preventDefault();
 		if (!user) return;
@@ -68,6 +83,7 @@ export default function StaffSettingsPage() {
 		}
 		setSaving(true);
 		try {
+			if (await saveAvatar()) await refreshProfile();
 			const input: UpdateStaffInput = {
 				id: user.id,
 				fullName: form.fullName,
@@ -95,6 +111,11 @@ export default function StaffSettingsPage() {
 		}
 	};
 
+	const handleCancel = () => {
+		setForm(original);
+		avatar.reset();
+	};
+
 	if (loading) return <Loading label="Loading profile…"/>;
 
 	return (
@@ -105,14 +126,24 @@ export default function StaffSettingsPage() {
 					{error ? (
 							<p className="muted">{error}</p>
 					) : (
-							<StaffForm
+							<>
+								<AvatarPicker
+										src={avatar.previewSrc(user?.avatarUrl)}
+										alt={user?.fullName ?? 'Profile photo'}
+										fallback={user?.avatarInitials ?? '?'}
+										busy={saving}
+										onSelect={avatar.select}
+										onRemove={avatar.remove}
+								/>
+								<StaffForm
 									form={form}
 									update={update}
 									onSubmit={handleSave}
-									onCancel={() => setForm(original)}
+									onCancel={handleCancel}
 									saving={saving}
 									editMode
-							/>
+								/>
+							</>
 					)}
 				</Card>
 			</>

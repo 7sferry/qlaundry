@@ -4,7 +4,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/qlaundry?currentSchema=users
     username: postgres
-    password: 12345
+    password: ${SPRING_DATASOURCE_PASSWORD:12345}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
@@ -15,7 +15,7 @@ spring:
     redis:
       host: localhost
       port: 6379
-      password: '12345'
+      password: ${SPRING_DATA_REDIS_PASSWORD:12345}
   threads:
     virtual:
       enabled: true
@@ -32,6 +32,15 @@ logging:
     name: logs/user-web-service.log
 
 app:
+  storage:
+    b2:
+      endpoint: '${APP_STORAGE_B2_ENDPOINT:https://s3.us-east-005.backblazeb2.com}'
+      region: ${APP_STORAGE_B2_REGION:us-east-005}
+      bucket: ${APP_STORAGE_B2_BUCKET:qlaundry}
+      key-id: ${APP_STORAGE_B2_KEYID:}
+      application-key: ${APP_STORAGE_B2_APPLICATIONKEY:}
+      upload-ttl: 5m
+      download-ttl: 24h
   tenant:
     expiration:
       # how long a tenant may stay PENDING (never confirmed) before DefaultTenantExpirationUseCase reclaims its
@@ -46,9 +55,9 @@ app:
     active-key-id: v1
     # read-through for pre-encryption plaintext rows; flip to false once the backfill profile has run
     allow-plaintext-read: true
-    blind-index-key: 'wvDlYLRAI5G7K3D1HkDZTEO9cqJ6Q7vmHCiBO50YhVA='
+    blind-index-key: '${APP_CRYPTO_BLIND_INDEX_KEY:wvDlYLRAI5G7K3D1HkDZTEO9cqJ6Q7vmHCiBO50YhVA=}'
     keys:
-      v1: 'QmfUJe4HNHNpsPfT9RRR0QvceqSPAYdhE5shmrWD2vI='
+      v1: '${APP_CRYPTO_KEYS_V1:QmfUJe4HNHNpsPfT9RRR0QvceqSPAYdhE5shmrWD2vI=}'
   internal:
     # SHA-256 (hex) of each caller's secret — never the secret itself, so a dump of this file yields nothing usable.
     # Break-glass only: this set is consulted just when Redis is unreachable. Live rotation and revocation happen
@@ -78,10 +87,10 @@ app:
       # only read by the analytics-backfill profile; blank means every tenant
       tenant-id: ''
   turnstile:
-    secret-key: 'xxx'
+    secret-key: ${TURNSTILE_SECRET_KEY:}
     verify-url: 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
   token:
-    private-key: "MC4CAQAwBQYDK2VwBCIEIEo7KmfyKG/FJkXL0azelx1Oobn88YEdhyay6QQEeO78"
+    private-key: "${APP_TOKEN_PRIVATE_KEY:MC4CAQAwBQYDK2VwBCIEIEo7KmfyKG/FJkXL0azelx1Oobn88YEdhyay6QQEeO78}"
     public-key: "MCowBQYDK2VwAyEAewlqN7GKlxKGgyXUobhnMF+76ytxBpSKYX+r3bYMaVM="
     refresh-duration-in-seconds: 5184000 #60days
     rotation-duration-before-expire-in-seconds: 1296000 #15days

@@ -1,6 +1,6 @@
 # QLaundry
 
-A multi-tenant laundry management system: each laundry business (a *tenant*) manages its staff, customers, price list, orders, invoices, promo codes and business reports from one web app. Monorepo with a React frontend, five Java/Spring Boot services and an nginx gateway. The UI is in Indonesian.
+A multi-tenant laundry management system: each laundry business (a *tenant*) manages its staff, customers, price list, orders, invoices, promo codes and business reports from one web app. Monorepo with a React frontend, five Java/Spring Boot services and an nginx gateway. The UI is in English.
 
 ## Features
 
@@ -15,7 +15,8 @@ A multi-tenant laundry management system: each laundry business (a *tenant*) man
 - **Invoices** — a PDF per order, opened in the browser through a 1-hour signed link.
 - **Promo codes** — percentage or fixed-amount promotions with date windows, usage limits, discount caps, minimum subtotals and stacking rules. Several codes can be stacked on one order, and a live preview shows the discount before the order is saved.
 - **Dashboard & reports** — today/month revenue and order counts, growth versus last month, status distribution, revenue trends by week/month/quarter/year, and a per-service breakdown, all in the tenant's own time zone.
-- **Tenant settings** — business name, description and time zone.
+- **Tenant settings** — business name, description, time zone and logo.
+- **Profile photos** — each staff member can upload a photo, and a super-staff can upload the tenant's logo; both show in the sidebar. Images are converted to a small WebP in the browser and stored in a private Backblaze B2 bucket, uploaded and viewed through short-lived signed links.
 - **Privacy** — customer and staff contact details are encrypted at rest (AES-256-GCM), and no personal data reaches the analytics store.
 
 ## Tech stack
@@ -168,7 +169,69 @@ nginx serves the frontend (including Vite HMR) and forwards `/api/*` to the owni
 
 ### Configuration
 
-Every service runs out of the box with dev values in its `application.yaml`: database and Redis credentials, JWT keys, encryption keys (`app.crypto.*`), internal API keys (`app.internal.*`), the invoice link secret and the Turnstile secret. Override them with environment variables (e.g. `APP_CRYPTO_KEYS_V1`, `APP_INTERNAL_USERSERVICE_APIKEY`) for anything shared, and regenerate the internal-key digests above for any real environment. Service-specific settings and runbooks (key rotation, backfills, analytics reconciliation) are in each service's README.
+Every secret in an `application*.yaml` is written as `${ENV_VAR:dev default}`, the same in every profile, so each service runs out of the box with dev values and any of them can be replaced from the environment. The dev defaults are public: set every variable below for anything shared, and regenerate the internal-key digests above for any real environment. A variable with no default (marked *required*) has no dev value; the feature that needs it fails until it is set. Service-specific settings and runbooks (key rotation, backfills, analytics reconciliation) are in each service's README.
+
+| Variable | Services | Setting | Default |
+|---|---|---|---|
+| `SPRING_DATASOURCE_PASSWORD` | user, order, promotion, notification | Postgres password | `12345` |
+| `SPRING_DATA_REDIS_PASSWORD` | all five | Redis password | `12345` |
+| `APP_CRYPTO_KEYS_V1` | user, order, notification | AES-256-GCM key `v1` for PII at rest (each service has its own) | dev key |
+| `APP_CRYPTO_BLIND_INDEX_KEY` | user, order, notification | HMAC key for blind indexes (each service has its own) | dev key |
+| `APP_TOKEN_PRIVATE_KEY` | user | Ed25519 private key that signs access tokens | dev key |
+| `TURNSTILE_SECRET_KEY` | user | Cloudflare Turnstile secret | *required* |
+| `APP_STORAGE_B2_KEYID`, `APP_STORAGE_B2_APPLICATIONKEY` | user | Backblaze B2 application key | *required* |
+| `APP_INTERNAL_USERSERVICE_APIKEY` | order | `<clientId>:<version>:<secret>` sent to user-service `/internal/` | dev key |
+| `APP_INTERNAL_PROMOTIONSERVICE_APIKEY` | order | the same, sent to promotion-service | dev key |
+| `APP_INVOICE_LINK_SECRET` | order | HMAC secret for signed invoice links | dev key |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | notification | SMTP login (e.g. a Gmail app password) | placeholder / *required* |
+| `MAIL_SENDER` | notification | From address of every email | placeholder |
+| `APP_CLICKHOUSE_PASSWORD` | analytics | ClickHouse password | `12345` |
+| `CLICKHOUSE_PASSWORD` | `analytics-service/docker-compose.yml` | the ClickHouse container's password; must equal `APP_CLICKHOUSE_PASSWORD` | `12345` |
+
+Changing a crypto key or the token key on an existing database or session store makes the old data unreadable or the old tokens invalid; rotate them as the service READMEs describe instead of swapping them. `application-local.yaml` files are gitignored (`*local.*`), so real values for your own machine can sit there as defaults; never put them in `application.yaml`.
+
+### Avatar storage (Backblaze B2)
+
+Staff photos and tenant logos need a Backblaze B2 bucket; without one the app runs, but changing a photo answers 503. The free tier (10 GB stored, 2,500 downloads a day) is enough. In the Backblaze web console:
+
+1. Create a **private** bucket (here `qlaundry`, endpoint `s3.us-east-005.backblazeb2.com`) with default encryption **SSE-B2**. Under **Caps & Alerts**, set every daily cap to $0 so nothing is ever billed.
+2. Create an **application key** limited to that bucket with **Read and Write** access. Start user-service with `APP_STORAGE_B2_KEYID` and `APP_STORAGE_B2_APPLICATIONKEY` set to it (never put them in yaml). Endpoint, region and bucket default to the values above in every profile and can be overridden with `APP_STORAGE_B2_ENDPOINT`, `APP_STORAGE_B2_REGION` and `APP_STORAGE_B2_BUCKET`.
+3. The bucket needs a CORS rule that lets the browser `PUT` to signed URLs, and a lifecycle rule that removes hidden file versions. The web console can't add custom headers to a CORS rule, so set both through the B2 native API with your **master** key, which is needed to change bucket settings (PowerShell 7):
+
+```powershell
+$basic  = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${keyId}:${appKey}"))
+$auth   = Invoke-RestMethod -Uri 'https://api.backblazeb2.com/b2api/v4/b2_authorize_account' -Headers @{Authorization = "Basic $basic"}
+$api    = $auth.apiInfo.storageApi.apiUrl
+$h      = @{Authorization = $auth.authorizationToken}
+$bucket = (Invoke-RestMethod -Method Post -Uri "$api/b2api/v4/b2_list_buckets" -Headers $h -ContentType 'application/json' `
+          -Body (@{accountId = $auth.accountId; bucketName = 'qlaundry'} | ConvertTo-Json)).buckets[0]
+$bucket | Select-Object bucketName, bucketType, corsRules, lifecycleRules | ConvertTo-Json -Depth 6
+
+$body = @{
+    accountId      = $auth.accountId
+    bucketId       = $bucket.bucketId
+    corsRules      = @(@{
+        corsRuleName      = 'qlaundry-web-upload'
+        allowedOrigins    = @('https://localhost:8100')
+        allowedOperations = @('s3_put')
+        allowedHeaders    = @('content-type', 'cache-control')
+        maxAgeSeconds     = 86400
+    })
+    lifecycleRules = @(@{fileNamePrefix = ''; daysFromHidingToDeleting = 1; daysFromUploadingToHiding = $null})
+} | ConvertTo-Json -Depth 6
+Invoke-RestMethod -Method Post -Uri "$api/b2api/v4/b2_update_bucket" -Headers $h -ContentType 'application/json' -Body $body |
+    Select-Object bucketName, bucketType, corsRules, lifecycleRules | ConvertTo-Json -Depth 6
+```
+
+`b2_update_bucket` replaces the bucket's whole CORS and lifecycle lists (the first printout shows what was there). Add your production origin to `allowedOrigins` when you have one. Check the CORS rule with the same preflight the browser sends:
+
+```powershell
+curl.exe -i -X OPTIONS "https://qlaundry.s3.us-east-005.backblazeb2.com/staff/avatar/test.webp" `
+    -H "Origin: https://localhost:8100" -H "Access-Control-Request-Method: PUT" `
+    -H "Access-Control-Request-Headers: cache-control,content-type"
+```
+
+A `200` with `Access-Control-Allow-Origin: https://localhost:8100` means uploads will work; a `403` or no such header means the rule doesn't match.
 
 ## Tests and CI
 

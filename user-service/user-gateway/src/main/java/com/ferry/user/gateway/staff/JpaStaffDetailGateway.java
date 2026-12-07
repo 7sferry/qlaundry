@@ -14,9 +14,11 @@ import com.ferry.user.gateway.staff.entity.StaffAddressJpa;
 import com.ferry.user.gateway.staff.entity.StaffEmailJpa;
 import com.ferry.user.gateway.staff.entity.StaffPhoneJpa;
 import com.ferry.user.gateway.staff.repository.StaffAddressJpaRepository;
+import com.ferry.user.gateway.staff.repository.StaffAvatarJpaRepository;
 import com.ferry.user.gateway.staff.repository.StaffEmailJpaRepository;
 import com.ferry.user.gateway.staff.repository.StaffJpaRepository;
 import com.ferry.user.gateway.staff.repository.StaffPhoneJpaRepository;
+import com.ferry.user.gateway.tenant.repository.TenantAvatarJpaRepository;
 import com.ferry.utils.crypto.CryptoTool;
 import lombok.RequiredArgsConstructor;
 
@@ -34,6 +36,8 @@ public class JpaStaffDetailGateway implements StaffDetailGateway{
 	private final StaffEmailJpaRepository emailJpaRepository;
 	private final StaffPhoneJpaRepository phoneJpaRepository;
 	private final StaffAddressJpaRepository addressJpaRepository;
+	private final StaffAvatarJpaRepository staffAvatarJpaRepository;
+	private final TenantAvatarJpaRepository tenantAvatarJpaRepository;
 	private final CryptoTool cryptoTool;
 
 	@Override
@@ -64,4 +68,15 @@ public class JpaStaffDetailGateway implements StaffDetailGateway{
 						StaffEmailJpa.decryptEmail(row.email(), row.staffId(), cryptoTool), row.staffId()))
 				.toList();
 	}
+
+	@Override
+	public Optional<String> findAvatarKey(String staffId){
+		return staffAvatarJpaRepository.findCurrentKey(staffId);
+	}
+
+	@Override
+	public Optional<String> findTenantAvatarKey(String tenantId){
+		return tenantAvatarJpaRepository.findCurrentKey(tenantId);
+	}
+
 }

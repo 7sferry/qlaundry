@@ -34,6 +34,8 @@ interface StaffDetailApiResponse {
 	emails: { email: string }[];
 	phones: { phone: string }[];
 	addresses: { address: string }[];
+	avatarUrl: string | null;
+	tenantAvatarUrl: string | null;
 }
 
 function toUser(detail: StaffDetailApiResponse): User {
@@ -47,6 +49,8 @@ function toUser(detail: StaffDetailApiResponse): User {
 		staffRole: role === 'SUPER_STAFF' || role === 'STAFF' ? role as StaffRole : null,
 		avatarInitials: detail.fullName.split(' ').slice(0, 2).map((n) => n[0]).join('').toUpperCase(),
 		tenantName: tenantNameFromAccessToken() ?? undefined,
+		avatarUrl: detail.avatarUrl ?? undefined,
+		tenantAvatarUrl: detail.tenantAvatarUrl ?? undefined,
 	};
 }
 

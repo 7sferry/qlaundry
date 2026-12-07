@@ -13,6 +13,7 @@ export interface AuthContextType {
 	login: (credentials: LoginCredentials) => Promise<void>;
 	register: (data: RegisterData) => Promise<void>;
 	logout: () => Promise<void>;
+	refreshProfile: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);

@@ -1,5 +1,6 @@
 package com.ferry.user.core.staff.detail;
 
+import com.ferry.user.core.tools.AvatarStorage;
 import com.ferry.user.domain.common.Username;
 import com.ferry.user.domain.common.exception.InvalidUsernameException;
 import com.ferry.user.domain.common.exception.NotFoundException;
@@ -46,6 +47,8 @@ class DefaultStaffDetailUseCaseTest{
 
 	@Mock
 	StaffDetailGateway gateway;
+	@Mock
+	AvatarStorage avatarStorage;
 	@InjectMocks
 	DefaultStaffDetailUseCase useCase;
 	@Mock
@@ -108,7 +111,7 @@ class DefaultStaffDetailUseCaseTest{
 
 		useCase.execute(new StaffDetailRequest(USERNAME), principal, presenter);
 
-		then(presenter).should().present(new StaffDetailResponse(detail, phones, emails, addresses));
+		then(presenter).should().present(new StaffDetailResponse(detail, phones, emails, addresses, null, null));
 		thenSoftly(softly -> {
 			softly.then(phoneFilterCaptor.getValue().staffId()).isEqualTo(STAFF_ID);
 			softly.then(emailFilterCaptor.getValue().staffId()).isEqualTo(STAFF_ID);
@@ -133,6 +136,51 @@ class DefaultStaffDetailUseCaseTest{
 			softly.then(response.phones()).isEmpty();
 			softly.then(response.emails()).isEmpty();
 			softly.then(response.addresses()).isEmpty();
+		});
+	}
+
+	@Test
+	void givenStaffAndTenantWithAvatars_whenFetchingDetail_thenPresentsSignedAvatarUrls(){
+		UserAuthPrincipal principal = UserAuthPrincipal.builder().tenantId(TENANT_ID).build();
+		StaffDetailProjection detail = new StaffDetailProjection(STAFF_ID, "desc", FULL_NAME, Instant.now(), USERNAME, StaffRole.STAFF.getValue());
+		willReturn(Optional.of(detail)).given(gateway).findDetail(new Username(USERNAME), new TenantId(TENANT_ID));
+		willReturn(List.of()).given(gateway).findByFilter(any(StaffPhoneFilter.class));
+		willReturn(List.of()).given(gateway).findByFilter(any(StaffEmailFilter.class));
+		willReturn(List.of()).given(gateway).findByFilter(any(StaffAddressFilter.class));
+		willReturn(Optional.of("staff/avatar/tnt-semarang-06/stf-303/01JGUNAWAN000000000000000.webp")).given(gateway).findAvatarKey(STAFF_ID);
+		willReturn(Optional.of("tenant/avatar/tnt-semarang-06/01JSEMARANG00000000000000.webp")).given(gateway).findTenantAvatarKey(TENANT_ID);
+		willReturn("https://b2.example/gunawan.webp?sig=1").given(avatarStorage).presignDownload("staff/avatar/tnt-semarang-06/stf-303/01JGUNAWAN000000000000000.webp");
+		willReturn("https://b2.example/semarang.webp?sig=2").given(avatarStorage).presignDownload("tenant/avatar/tnt-semarang-06/01JSEMARANG00000000000000.webp");
+
+		useCase.execute(new StaffDetailRequest(USERNAME), principal, presenter);
+
+		then(presenter).should().present(responseCaptor.capture());
+		StaffDetailResponse response = responseCaptor.getValue();
+		thenSoftly(softly -> {
+			softly.then(response.avatarUrl()).isEqualTo("https://b2.example/gunawan.webp?sig=1");
+			softly.then(response.tenantAvatarUrl()).isEqualTo("https://b2.example/semarang.webp?sig=2");
+		});
+	}
+
+	@Test
+	void givenNoAvatars_whenFetchingDetail_thenPresentsNullAvatarUrls(){
+		UserAuthPrincipal principal = UserAuthPrincipal.builder().tenantId(TENANT_ID).build();
+		StaffDetailProjection detail = new StaffDetailProjection(STAFF_ID, "desc", FULL_NAME, Instant.now(), USERNAME, StaffRole.STAFF.getValue());
+		willReturn(Optional.of(detail)).given(gateway).findDetail(new Username(USERNAME), new TenantId(TENANT_ID));
+		willReturn(List.of()).given(gateway).findByFilter(any(StaffPhoneFilter.class));
+		willReturn(List.of()).given(gateway).findByFilter(any(StaffEmailFilter.class));
+		willReturn(List.of()).given(gateway).findByFilter(any(StaffAddressFilter.class));
+		willReturn(Optional.empty()).given(gateway).findAvatarKey(STAFF_ID);
+		willReturn(Optional.empty()).given(gateway).findTenantAvatarKey(TENANT_ID);
+
+		useCase.execute(new StaffDetailRequest(USERNAME), principal, presenter);
+
+		then(presenter).should().present(responseCaptor.capture());
+		then(avatarStorage).shouldHaveNoInteractions();
+		StaffDetailResponse response = responseCaptor.getValue();
+		thenSoftly(softly -> {
+			softly.then(response.avatarUrl()).isNull();
+			softly.then(response.tenantAvatarUrl()).isNull();
 		});
 	}
 

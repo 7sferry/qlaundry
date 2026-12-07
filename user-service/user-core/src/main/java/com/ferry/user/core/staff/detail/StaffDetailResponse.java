@@ -16,5 +16,7 @@ public record StaffDetailResponse(
 	StaffDetailProjection staff,
 	List<StaffPhoneDetailProjection> phones,
 	List<StaffEmailDetailProjection> emails,
-	List<StaffAddressDetailProjection> addresses){
+	List<StaffAddressDetailProjection> addresses,
+	String avatarUrl,
+	String tenantAvatarUrl){
 }

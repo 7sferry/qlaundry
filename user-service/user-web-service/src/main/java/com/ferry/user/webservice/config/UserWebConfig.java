@@ -5,6 +5,7 @@ import com.ferry.user.core.analytics.backfill.*;
 import com.ferry.user.core.analytics.sweep.DefaultUserAnalyticsOutboxSweepUseCase;
 import com.ferry.user.core.analytics.sweep.UserAnalyticsOutboxSweepGateway;
 import com.ferry.user.core.analytics.sweep.UserAnalyticsOutboxSweepUseCase;
+import com.ferry.user.core.audit.AuthAuditLog;
 import com.ferry.user.core.customer.delete.CustomerDeleteGateway;
 import com.ferry.user.core.customer.delete.CustomerDeleteUseCase;
 import com.ferry.user.core.customer.delete.DefaultCustomerDeleteUseCase;
@@ -26,6 +27,14 @@ import com.ferry.user.core.customer.update.DefaultCustomerUpdateUseCase;
 import com.ferry.user.core.customer.verification.CustomerVerificationGateway;
 import com.ferry.user.core.customer.verification.CustomerVerificationUseCase;
 import com.ferry.user.core.customer.verification.DefaultCustomerVerificationUseCase;
+import com.ferry.user.core.staff.avatar.confirm.DefaultStaffAvatarConfirmUseCase;
+import com.ferry.user.core.staff.avatar.confirm.StaffAvatarConfirmGateway;
+import com.ferry.user.core.staff.avatar.confirm.StaffAvatarConfirmUseCase;
+import com.ferry.user.core.staff.avatar.delete.DefaultStaffAvatarDeleteUseCase;
+import com.ferry.user.core.staff.avatar.delete.StaffAvatarDeleteGateway;
+import com.ferry.user.core.staff.avatar.delete.StaffAvatarDeleteUseCase;
+import com.ferry.user.core.staff.avatar.uploadurl.DefaultStaffAvatarUploadUrlUseCase;
+import com.ferry.user.core.staff.avatar.uploadurl.StaffAvatarUploadUrlUseCase;
 import com.ferry.user.core.staff.delete.DefaultStaffDeleteUseCase;
 import com.ferry.user.core.staff.delete.StaffDeleteGateway;
 import com.ferry.user.core.staff.delete.StaffDeleteUseCase;
@@ -61,6 +70,14 @@ import com.ferry.user.core.staff.submitotp.StaffSubmitOtpUseCase;
 import com.ferry.user.core.staff.update.DefaultStaffUpdateUseCase;
 import com.ferry.user.core.staff.update.StaffUpdateGateway;
 import com.ferry.user.core.staff.update.StaffUpdateUseCase;
+import com.ferry.user.core.tenant.avatar.confirm.DefaultTenantAvatarConfirmUseCase;
+import com.ferry.user.core.tenant.avatar.confirm.TenantAvatarConfirmGateway;
+import com.ferry.user.core.tenant.avatar.confirm.TenantAvatarConfirmUseCase;
+import com.ferry.user.core.tenant.avatar.delete.DefaultTenantAvatarDeleteUseCase;
+import com.ferry.user.core.tenant.avatar.delete.TenantAvatarDeleteGateway;
+import com.ferry.user.core.tenant.avatar.delete.TenantAvatarDeleteUseCase;
+import com.ferry.user.core.tenant.avatar.uploadurl.DefaultTenantAvatarUploadUrlUseCase;
+import com.ferry.user.core.tenant.avatar.uploadurl.TenantAvatarUploadUrlUseCase;
 import com.ferry.user.core.tenant.confirmregistration.DefaultTenantConfirmRegistrationUseCase;
 import com.ferry.user.core.tenant.confirmregistration.TenantConfirmRegistrationGateway;
 import com.ferry.user.core.tenant.confirmregistration.TenantConfirmRegistrationUseCase;
@@ -80,7 +97,6 @@ import com.ferry.user.core.tenant.resendconfirmation.TenantResendConfirmationUse
 import com.ferry.user.core.tenant.update.DefaultTenantUpdateUseCase;
 import com.ferry.user.core.tenant.update.TenantUpdateGateway;
 import com.ferry.user.core.tenant.update.TenantUpdateUseCase;
-import com.ferry.user.core.audit.AuthAuditLog;
 import com.ferry.user.core.tools.*;
 import com.ferry.user.gateway.analytics.*;
 import com.ferry.user.gateway.analytics.repository.UserAnalyticsEventJpaRepository;
@@ -99,14 +115,16 @@ import com.ferry.user.gateway.staff.entity.StaffAddressJpa;
 import com.ferry.user.gateway.staff.entity.StaffEmailJpa;
 import com.ferry.user.gateway.staff.entity.StaffPhoneJpa;
 import com.ferry.user.gateway.staff.repository.*;
+import com.ferry.user.gateway.storage.B2AvatarStorage;
 import com.ferry.user.gateway.tenant.*;
+import com.ferry.user.gateway.tenant.repository.TenantAvatarJpaRepository;
 import com.ferry.user.gateway.tenant.repository.TenantJpaRepository;
 import com.ferry.user.webservice.analytics.sweep.UserAnalyticsOutboxScheduler;
 import com.ferry.user.webservice.audit.Slf4jAuthAuditLog;
 import com.ferry.user.webservice.tenant.expiration.TenantExpirationScheduler;
 import com.ferry.user.webservice.tools.Argon2PasswordTool;
-import com.ferry.user.webservice.tools.RequestResponseTimeFloor;
 import com.ferry.user.webservice.tools.DefaultUserCacheManager;
+import com.ferry.user.webservice.tools.RequestResponseTimeFloor;
 import com.ferry.utils.cache.CacheHandler;
 import com.ferry.utils.cache.DefaultCacheHandler;
 import com.ferry.utils.crypto.AesGcmCryptoTool;
@@ -128,8 +146,16 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password4j.Argon2Password4jPasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
+import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 
@@ -141,7 +167,8 @@ import java.util.List;
 @Slf4j
 @Configuration
 @Lazy
-@EnableConfigurationProperties({CryptoKeysProperties.class, UserInternalKeysProperties.class})
+@EnableConfigurationProperties({CryptoKeysProperties.class, UserInternalKeysProperties.class,
+		AvatarStorageProperties.class})
 public class UserWebConfig{
 
 	@Bean
@@ -486,14 +513,16 @@ public class UserWebConfig{
 	                                      StaffEmailJpaRepository staffEmailJpaRepository,
 	                                      StaffPhoneJpaRepository staffPhoneJpaRepository,
 	                                      StaffAddressJpaRepository staffAddressJpaRepository,
+	                                      StaffAvatarJpaRepository staffAvatarJpaRepository,
+	                                      TenantAvatarJpaRepository tenantAvatarJpaRepository,
 	                                      CryptoTool cryptoTool){
 		return new JpaStaffDetailGateway(staffJpaRepository,  staffEmailJpaRepository, staffPhoneJpaRepository,
-				staffAddressJpaRepository, cryptoTool);
+				staffAddressJpaRepository, staffAvatarJpaRepository, tenantAvatarJpaRepository, cryptoTool);
 	}
 
 	@Bean
-	StaffDetailUseCase staffDetailUseCase(StaffDetailGateway staffDetailGateway){
-		return new DefaultStaffDetailUseCase(staffDetailGateway);
+	StaffDetailUseCase staffDetailUseCase(StaffDetailGateway staffDetailGateway, AvatarStorage avatarStorage){
+		return new DefaultStaffDetailUseCase(staffDetailGateway, avatarStorage);
 	}
 
 	@Bean
@@ -636,6 +665,95 @@ public class UserWebConfig{
 	@Bean
 	TenantUpdateUseCase tenantUpdateUseCase(TenantUpdateGateway tenantUpdateGateway){
 		return new DefaultTenantUpdateUseCase(tenantUpdateGateway);
+	}
+
+	@Bean
+	S3Client avatarS3Client(AvatarStorageProperties properties){
+		return S3Client.builder()
+				.endpointOverride(URI.create(properties.endpoint()))
+				.region(Region.of(properties.region()))
+				.credentialsProvider(avatarCredentials(properties))
+				.requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
+				.responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
+				.build();
+	}
+
+	@Bean
+	S3Presigner avatarS3Presigner(AvatarStorageProperties properties){
+		return S3Presigner.builder()
+				.endpointOverride(URI.create(properties.endpoint()))
+				.region(Region.of(properties.region()))
+				.credentialsProvider(avatarCredentials(properties))
+				.build();
+	}
+
+	private static AwsCredentialsProvider avatarCredentials(AvatarStorageProperties properties){
+		return () -> AwsBasicCredentials.create(properties.keyId(), properties.applicationKey());
+	}
+
+	@Bean
+	AvatarStorage avatarStorage(S3Client avatarS3Client, S3Presigner avatarS3Presigner, CacheHandler cacheHandler,
+	                            IdGenerator idGenerator, AvatarStorageProperties properties){
+		return new B2AvatarStorage(avatarS3Client, avatarS3Presigner, cacheHandler, idGenerator, properties.bucket(),
+				properties.uploadTtl(), properties.downloadTtl());
+	}
+
+	@Bean
+	StaffAvatarUploadUrlUseCase staffAvatarUploadUrlUseCase(AvatarStorage avatarStorage){
+		return new DefaultStaffAvatarUploadUrlUseCase(avatarStorage);
+	}
+
+	@Bean
+	StaffAvatarConfirmGateway staffAvatarConfirmGateway(StaffAvatarJpaRepository staffAvatarJpaRepository,
+	                                                    StaffJpaRepository staffJpaRepository,
+	                                                    IdGenerator idGenerator){
+		return new JpaStaffAvatarConfirmGateway(staffAvatarJpaRepository, staffJpaRepository, idGenerator);
+	}
+
+	@Bean
+	StaffAvatarConfirmUseCase staffAvatarConfirmUseCase(StaffAvatarConfirmGateway staffAvatarConfirmGateway,
+	                                                    AvatarStorage avatarStorage){
+		return new DefaultStaffAvatarConfirmUseCase(staffAvatarConfirmGateway, avatarStorage);
+	}
+
+	@Bean
+	StaffAvatarDeleteGateway staffAvatarDeleteGateway(StaffAvatarJpaRepository staffAvatarJpaRepository){
+		return new JpaStaffAvatarDeleteGateway(staffAvatarJpaRepository);
+	}
+
+	@Bean
+	StaffAvatarDeleteUseCase staffAvatarDeleteUseCase(StaffAvatarDeleteGateway staffAvatarDeleteGateway,
+	                                                  AvatarStorage avatarStorage){
+		return new DefaultStaffAvatarDeleteUseCase(staffAvatarDeleteGateway, avatarStorage);
+	}
+
+	@Bean
+	TenantAvatarUploadUrlUseCase tenantAvatarUploadUrlUseCase(AvatarStorage avatarStorage){
+		return new DefaultTenantAvatarUploadUrlUseCase(avatarStorage);
+	}
+
+	@Bean
+	TenantAvatarConfirmGateway tenantAvatarConfirmGateway(TenantAvatarJpaRepository tenantAvatarJpaRepository,
+	                                                      TenantJpaRepository tenantJpaRepository,
+	                                                      IdGenerator idGenerator){
+		return new JpaTenantAvatarConfirmGateway(tenantAvatarJpaRepository, tenantJpaRepository, idGenerator);
+	}
+
+	@Bean
+	TenantAvatarConfirmUseCase tenantAvatarConfirmUseCase(TenantAvatarConfirmGateway tenantAvatarConfirmGateway,
+	                                                      AvatarStorage avatarStorage){
+		return new DefaultTenantAvatarConfirmUseCase(tenantAvatarConfirmGateway, avatarStorage);
+	}
+
+	@Bean
+	TenantAvatarDeleteGateway tenantAvatarDeleteGateway(TenantAvatarJpaRepository tenantAvatarJpaRepository){
+		return new JpaTenantAvatarDeleteGateway(tenantAvatarJpaRepository);
+	}
+
+	@Bean
+	TenantAvatarDeleteUseCase tenantAvatarDeleteUseCase(TenantAvatarDeleteGateway tenantAvatarDeleteGateway,
+	                                                    AvatarStorage avatarStorage){
+		return new DefaultTenantAvatarDeleteUseCase(tenantAvatarDeleteGateway, avatarStorage);
 	}
 
 	@Bean

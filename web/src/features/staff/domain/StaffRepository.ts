@@ -4,6 +4,7 @@
  ************************/
 
 import type {Page, PaginationParams} from '@/core/pagination/Pagination';
+import type {AvatarUploadTicket} from '@/core/media/avatarImage';
 import type {CreateStaffInput, Staff, StaffStats, UpdateStaffInput} from './Staff';
 
 export type StaffSortBy = 'id' | 'name';
@@ -24,4 +25,10 @@ export interface StaffRepository {
 	deleteStaff(id: string): Promise<void>;
 
 	getStaffStats(): Promise<StaffStats>;
+
+	requestAvatarUpload(contentType: string, contentLength: number): Promise<AvatarUploadTicket>;
+
+	confirmAvatar(objectKey: string): Promise<string>;
+
+	deleteAvatar(): Promise<void>;
 }

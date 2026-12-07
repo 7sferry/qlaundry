@@ -1,5 +1,6 @@
 package com.ferry.user.core.staff.detail;
 
+import com.ferry.user.core.tools.AvatarStorage;
 import com.ferry.user.domain.common.Username;
 import com.ferry.user.domain.common.exception.NotFoundException;
 import com.ferry.user.domain.staff.*;
@@ -21,6 +22,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class DefaultStaffDetailUseCase implements StaffDetailUseCase{
 	private final StaffDetailGateway gateway;
+	private final AvatarStorage avatarStorage;
 
 	@Override
 	public void execute(StaffDetailRequest request, UserAuthPrincipal principal, StaffDetailPresenter presenter){
@@ -42,7 +44,9 @@ public class DefaultStaffDetailUseCase implements StaffDetailUseCase{
 				.staffId(staffId.value())
 				.build();
 		List<StaffAddressDetailProjection> addresses = gateway.findByFilter(addressFilter);
-		presenter.present(new StaffDetailResponse(staff, phones, emails, addresses));
+		String avatarUrl = gateway.findAvatarKey(staffId.value()).map(avatarStorage::presignDownload).orElse(null);
+		String tenantAvatarUrl = gateway.findTenantAvatarKey(tenantId.value()).map(avatarStorage::presignDownload).orElse(null);
+		presenter.present(new StaffDetailResponse(staff, phones, emails, addresses, avatarUrl, tenantAvatarUrl));
 	}
 
 }

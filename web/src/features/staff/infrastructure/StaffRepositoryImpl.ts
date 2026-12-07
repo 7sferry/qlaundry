@@ -5,6 +5,7 @@
 
 import {httpClient} from '@/core/http/httpClient';
 import type {Page} from '@/core/pagination/Pagination';
+import type {AvatarUploadTicket} from '@/core/media/avatarImage';
 import type {StaffFilters, StaffRepository} from '../domain/StaffRepository';
 import type {CreateStaffInput, Staff, StaffRole, StaffStats, UpdateStaffInput} from '../domain/Staff';
 import {fallbackStaff} from './staffFallbackData';
@@ -116,6 +117,19 @@ export class StaffRepositoryImpl implements StaffRepository {
 
 	async getStaffStats(): Promise<StaffStats> {
 		return httpClient.get<StaffStats>(STAFF_ENDPOINTS.stats);
+	}
+
+	async requestAvatarUpload(contentType: string, contentLength: number): Promise<AvatarUploadTicket> {
+		return httpClient.post<AvatarUploadTicket>(STAFF_ENDPOINTS.avatarUploadUrl, {contentType, contentLength});
+	}
+
+	async confirmAvatar(objectKey: string): Promise<string> {
+		const res = await httpClient.post<{ avatarUrl: string }>(STAFF_ENDPOINTS.avatarConfirm, {objectKey});
+		return res.avatarUrl;
+	}
+
+	async deleteAvatar(): Promise<void> {
+		await httpClient.delete<{ message: string }>(STAFF_ENDPOINTS.avatarDelete);
 	}
 }
 

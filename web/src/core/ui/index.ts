@@ -16,6 +16,8 @@ export {PageHeader} from './PageHeader';
 export {Pagination} from './Pagination';
 export {Modal} from './Modal';
 export {ConfirmDialog} from './ConfirmDialog';
+export {AvatarImage} from './AvatarImage';
+export {AvatarPicker} from './AvatarPicker';
 export {Drawer} from './Drawer';
 export {ToastProvider} from './Toast';
 export {Skeleton, SkeletonText, SkeletonCard} from './Skeleton';

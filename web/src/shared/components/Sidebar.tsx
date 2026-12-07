@@ -21,6 +21,7 @@ import {
 	Users,
 	WashingMachine,
 } from 'lucide-react';
+import {AvatarImage} from '@/core/ui';
 import {useAuth} from '@/features/auth/presentation/useAuth';
 import {useTheme} from '@/core/theme/useTheme';
 import {STAFF_ROLE_LABELS} from '@/features/staff/domain/Staff';
@@ -82,7 +83,10 @@ const Sidebar: FC = () => {
 	return (
 			<aside className="sidebar">
 				<div className="sidebar__brand">
-					<span className="sidebar__logo"><WashingMachine size={20}/></span>
+					<span className="sidebar__logo">
+						<AvatarImage src={user?.tenantAvatarUrl} alt={user?.tenantName ?? 'Tenant logo'}
+						             fallback={<WashingMachine size={20}/>}/>
+					</span>
 					<div>
 						<span className="sidebar__brand-name">QLaundry</span>
 						{user?.outletName && (
@@ -134,7 +138,9 @@ const Sidebar: FC = () => {
 								onClick={() => setMenuOpen((o) => !o)}
 								aria-expanded={menuOpen}
 						>
-							<span className="avatar">{initials}</span>
+							<span className="avatar">
+								<AvatarImage src={user?.avatarUrl} alt={user?.fullName ?? 'Profile photo'} fallback={initials}/>
+							</span>
 								<span>
 				      <strong>{user?.fullName ?? 'User'}</strong>
 				      {user?.tenantName && (

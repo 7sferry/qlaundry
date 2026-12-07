@@ -23,4 +23,6 @@ public interface StaffDetailGateway{
 	List<StaffPhoneDetailProjection> findByFilter(StaffPhoneFilter filter);
 	List<StaffAddressDetailProjection> findByFilter(StaffAddressFilter filter);
 	List<StaffEmailDetailProjection> findByFilter(StaffEmailFilter filter);
+	Optional<String> findAvatarKey(String staffId);
+	Optional<String> findTenantAvatarKey(String tenantId);
 }

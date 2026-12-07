@@ -4,16 +4,23 @@
  ************************/
 
 import React, {useMemo, useState} from 'react';
-import {Button, Card, Field, Input, Loading, PageHeader, Select, Textarea, useToast} from '@/core/ui';
+import {WashingMachine} from 'lucide-react';
+import {AvatarPicker, Button, Card, Field, Input, Loading, PageHeader, Select, Textarea, useToast} from '@/core/ui';
+import {useAuth} from '@/features/auth/presentation/useAuth';
 import {useOnceEffect} from '@/core/hooks/useOnceEffect';
+import {useAvatarDraft} from '@/core/hooks/useAvatarDraft';
 import {GetTenantUseCase} from '../../application/GetTenantUseCase';
 import {UpdateTenantUseCase} from '../../application/UpdateTenantUseCase';
+import {ChangeTenantAvatarUseCase} from '../../application/ChangeTenantAvatarUseCase';
+import {RemoveTenantAvatarUseCase} from '../../application/RemoveTenantAvatarUseCase';
 import {tenantRepository} from '../../infrastructure/TenantRepositoryImpl';
 import type {UpdateTenantInput} from '../../domain/Tenant';
 import {groupTimeZones} from '../timeZoneGroups';
 
 const getTenantUseCase = new GetTenantUseCase(tenantRepository);
 const updateTenantUseCase = new UpdateTenantUseCase(tenantRepository);
+const changeTenantAvatarUseCase = new ChangeTenantAvatarUseCase(tenantRepository);
+const removeTenantAvatarUseCase = new RemoveTenantAvatarUseCase(tenantRepository);
 
 function resolveTimeZones(): string[] {
 	try {
@@ -35,12 +42,14 @@ const emptyForm: TenantFormData = {tenantName: '', description: '', timeZone: 'U
 
 export default function TenantSettingsPage() {
 	const toast = useToast();
+	const {user, refreshProfile} = useAuth();
 
 	const [form, setForm] = useState<TenantFormData>(emptyForm);
 	const [original, setOriginal] = useState<TenantFormData>(emptyForm);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
+	const avatar = useAvatarDraft();
 
 	const timeZoneGroups = useMemo(
 			() => groupTimeZones([...TIME_ZONES, 'UTC', original.timeZone]),
@@ -66,10 +75,20 @@ export default function TenantSettingsPage() {
 			e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
 	) => setForm((prev) => ({...prev, [key]: e.target.value}));
 
+	const saveAvatar = async (): Promise<boolean> => {
+		const {draft} = avatar;
+		if (draft.kind === 'keep') return false;
+		if (draft.kind === 'replace') await changeTenantAvatarUseCase.execute(draft.file);
+		else await removeTenantAvatarUseCase.execute();
+		avatar.reset();
+		return true;
+	};
+
 	const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
 		e.preventDefault();
 		setSaving(true);
 		try {
+			if (await saveAvatar()) await refreshProfile();
 			const input: UpdateTenantInput = {
 				tenantName: form.tenantName,
 				description: form.description || undefined,
@@ -85,6 +104,11 @@ export default function TenantSettingsPage() {
 		}
 	};
 
+	const handleCancel = () => {
+		setForm(original);
+		avatar.reset();
+	};
+
 	if (loading) return <Loading label="Loading tenant settings…"/>;
 
 	return (
@@ -95,6 +119,16 @@ export default function TenantSettingsPage() {
 					{error ? (
 							<p className="muted">{error}</p>
 					) : (
+							<>
+							<AvatarPicker
+									src={avatar.previewSrc(user?.tenantAvatarUrl)}
+									alt={user?.tenantName ?? 'Tenant logo'}
+									fallback={<WashingMachine size={30}/>}
+									shape="rounded"
+									busy={saving}
+									onSelect={avatar.select}
+									onRemove={avatar.remove}
+							/>
 							<form onSubmit={(e) => void handleSave(e)}>
 								<Field label="Tenant name" htmlFor="tsName">
 									<Input id="tsName" required value={form.tenantName} onChange={update('tenantName')}
@@ -116,12 +150,13 @@ export default function TenantSettingsPage() {
 									</Select>
 								</Field>
 								<div style={{display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 20}}>
-									<Button type="button" variant="ghost" onClick={() => setForm(original)}>Cancel</Button>
+									<Button type="button" variant="ghost" onClick={handleCancel}>Cancel</Button>
 									<Button type="submit" disabled={saving}>
 										{saving ? 'Saving…' : 'Save changes'}
 									</Button>
 								</div>
 							</form>
+							</>
 					)}
 				</Card>
 			</>

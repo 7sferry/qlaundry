@@ -16,7 +16,9 @@ public record StaffDetailRestResponse(
 	String role,
 	List<Email> emails,
 	List<Phone> phones,
-	List<Address> addresses){
+	List<Address> addresses,
+	String avatarUrl,
+	String tenantAvatarUrl){
 
 	public record Email(String email){
 

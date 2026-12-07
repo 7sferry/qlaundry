@@ -4,7 +4,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/qlaundry?currentSchema=notif
     username: postgres
-    password: 12345
+    password: ${SPRING_DATASOURCE_PASSWORD:12345}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
@@ -15,12 +15,12 @@ spring:
     redis:
       host: localhost
       port: 6379
-      password: '12345'
+      password: ${SPRING_DATA_REDIS_PASSWORD:12345}
   mail:
     host: smtp.gmail.com
     port: 587
-    username: email@email.com
-    password: 'password'
+    username: ${MAIL_USERNAME:email@email.com}
+    password: ${MAIL_PASSWORD:}
     properties:
       mail:
         smtp:
@@ -48,11 +48,11 @@ app:
     active-key-id: v1
     # read-through for pre-encryption plaintext rows; flip to false once the backfill profile has run
     allow-plaintext-read: true
-    blind-index-key: 'jOYybWvudnVsMxcJUzZyoWvosgbN0hXHveyq/nUUqYc='
+    blind-index-key: '${APP_CRYPTO_BLIND_INDEX_KEY:jOYybWvudnVsMxcJUzZyoWvosgbN0hXHveyq/nUUqYc=}'
     keys:
-      v1: 'J2LDhmCTROzotYye8FumETQvyIbTxDFmML07lbY0GKw='
+      v1: '${APP_CRYPTO_KEYS_V1:J2LDhmCTROzotYye8FumETQvyIbTxDFmML07lbY0GKw=}'
   mail:
-    sender: email@email.com
+    sender: ${MAIL_SENDER:email@email.com}
   notification:
     confirmation:
       base-url: https://localhost:8100

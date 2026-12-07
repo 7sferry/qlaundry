@@ -47,9 +47,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({children}
 		setUser(null);
 	}, []);
 
+	const refreshProfile = useCallback(async () => {
+		setUser(await authRepository.getProfile());
+	}, []);
+
 	return (
 			<AuthContext.Provider
-					value={{user, isAuthenticated: !!user, isLoading, login, register, logout}}
+					value={{user, isAuthenticated: !!user, isLoading, login, register, logout, refreshProfile}}
 			>
 				{children}
 			</AuthContext.Provider>

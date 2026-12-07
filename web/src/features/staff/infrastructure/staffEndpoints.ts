@@ -10,4 +10,7 @@ export const STAFF_ENDPOINTS = {
 	profile: '/staff/profile',
 	delete: '/staff/delete',
 	stats: '/analytics/staff',
+	avatarUploadUrl: '/staff/avatar/uploadUrl',
+	avatarConfirm: '/staff/avatar/confirm',
+	avatarDelete: '/staff/avatar/delete',
 } as const;

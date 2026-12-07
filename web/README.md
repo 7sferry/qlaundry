@@ -32,12 +32,14 @@ Aplikasi web QLaundry untuk mengelola order, pelanggan, layanan, promo, staf, da
 | `/promotions` | Promo codes: create, edit, pause/resume (super-staff only) |
 | `/staff` | Staff accounts and roles |
 | `/reports` | Revenue trend by week/month/quarter/year and per-service breakdown |
-| `/settings` | Your own account |
-| `/tenant-settings` | Business name, description and time zone (super-staff only) |
+| `/settings` | Your own account and profile photo |
+| `/tenant-settings` | Business name, description, time zone and logo (super-staff only) |
 
 On every signed-in page, the topbar bell shows unread staff notifications ("X assigned you to order …"), and new ones pop up bottom-left for a few seconds. Both come live over Server-Sent Events, and clicking one opens the order on `/orders/history`.
 
-All UI text is Indonesian; money is IDR (`formatCurrency`, `id-ID` locale).
+The sidebar shows the tenant logo top-left and your profile photo bottom-left, falling back to the QLaundry icon and your initials. Photos are cropped and converted to a 256×256 WebP in the browser, then uploaded straight to the storage bucket through a signed link. Choosing or removing a photo only changes the preview; nothing is uploaded or deleted until you click **Save changes**, and **Cancel** discards it.
+
+All UI text is English; money is IDR (`formatCurrency`, `id-ID` locale).
 
 ## Architecture
 

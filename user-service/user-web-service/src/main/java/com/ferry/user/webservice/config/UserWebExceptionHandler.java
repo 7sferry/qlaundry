@@ -36,7 +36,7 @@ public class UserWebExceptionHandler{
 
 	@ExceptionHandler({InvalidUsernameException.class, TurnstileVerificationException.class,
 			InvalidPasswordException.class, InvalidUserStateException.class,
-			ConstraintViolationException.class})
+			InvalidAvatarException.class, ConstraintViolationException.class})
 	ProblemDetail handleBadRequest(RuntimeException e){
 		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
@@ -98,6 +98,12 @@ public class UserWebExceptionHandler{
 	ProblemDetail handleConfirmTenantError(FailedToConfirmTenantException e){
 		log.atWarn().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid or expired confirmation link.");
+	}
+
+	@ExceptionHandler(AvatarStorageException.class)
+	ProblemDetail handleAvatarStorage(AvatarStorageException e){
+		log.atError().setCause(e).log(e::getMessage);
+		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "Avatar storage is unavailable. Please try again.");
 	}
 
 	@ExceptionHandler(ForbiddenActionException.class)

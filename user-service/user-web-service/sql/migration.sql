@@ -142,3 +142,21 @@ CREATE INDEX idx_staff_phones_phone_hash ON staff_phones (phone_hash);
 -- UPDATE tenants SET time_zone = 'Asia/Jakarta' WHERE time_zone IS NULL;
 -- ALTER TABLE tenants ALTER COLUMN time_zone SET NOT NULL;
 -- New tenants get the registering browser's zone, or 'UTC' when none is sent.
+
+-- avatars (December 2026): new tables only, so ddl-auto: update creates them. Shape for reference.
+-- At most one non-deleted row per owner = the current avatar; confirm soft-deletes the previous row then inserts.
+-- object_key is the Backblaze B2 key (staff/avatar/<tenantId>/<staffId>/<ulid>.webp,
+-- tenant/avatar/<tenantId>/<ulid>.webp), version_id the B2 file version used to delete it permanently.
+-- CREATE TABLE staff_avatars (
+--     id          VARCHAR(50)  PRIMARY KEY,
+--     staff_id    VARCHAR(50)  NOT NULL REFERENCES staffs (id),
+--     object_key  VARCHAR(200) NOT NULL,
+--     version_id  VARCHAR(200),
+--     version     INTEGER,
+--     deleted     BOOLEAN      NOT NULL DEFAULT FALSE,
+--     created_by  VARCHAR(50)  NOT NULL,
+--     created_at  TIMESTAMPTZ  NOT NULL,
+--     updated_by  VARCHAR(50)  NOT NULL,
+--     updated_at  TIMESTAMPTZ  NOT NULL
+-- );
+-- (tenant_avatars is the same shape with tenant_id VARCHAR(50) NOT NULL REFERENCES tenants (id))

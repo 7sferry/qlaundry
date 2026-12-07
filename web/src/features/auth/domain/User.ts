@@ -15,6 +15,8 @@ export interface User {
 	outletName?: string;
 	tenantName?: string;
 	avatarInitials?: string;
+	avatarUrl?: string;
+	tenantAvatarUrl?: string;
 }
 
 export type LoginChallenge = 'CAPTCHA' | 'OTP';
