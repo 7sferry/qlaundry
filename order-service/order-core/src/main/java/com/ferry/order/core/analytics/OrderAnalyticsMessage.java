@@ -24,6 +24,7 @@ public record OrderAnalyticsMessage(
 	String orderId,
 	String orderNumber,
 	String customerId,
+	String customerName,
 	String serviceId,
 	String serviceName,
 	ServiceUnit unit,
@@ -69,7 +70,7 @@ public record OrderAnalyticsMessage(
 	public static OrderAnalyticsMessage from(Order order, List<OrderItem> items,
 	                                         List<OrderPromotion> promotions){
 		return new OrderAnalyticsMessage(order.tenantId(), order.id(), order.orderNumberValue(), order.customerId(),
-				order.serviceId(), order.serviceName(), order.unit(), order.unitPrice().value(), order.quantity(),
+				order.customerNameValue(), order.serviceId(), order.serviceName(), order.unit(), order.unitPrice().value(), order.quantity(),
 				order.weightKg(), order.subtotal().value(), order.discount().value(), order.totalPrice().value(),
 				order.priority(), order.paymentMethod(), order.paymentStatus(), order.status(),
 				epochMillis(order.pickupAt()), epochMillis(order.estimatedDeliveryAt()),

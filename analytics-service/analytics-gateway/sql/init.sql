@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS qlaundry_analytics.orders_current (
     order_id              String,
     order_number          String,
     customer_id           Nullable(String),
+    customer_name         Nullable(String),
     service_id            String,
     service_name          String,
     unit                  LowCardinality(String),

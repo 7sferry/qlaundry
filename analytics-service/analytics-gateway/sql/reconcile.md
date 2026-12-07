@@ -113,6 +113,12 @@ ALTER TABLE qlaundry_analytics.laundry_services_current ADD COLUMN IF NOT EXISTS
 ALTER TABLE qlaundry_analytics.laundry_services_current MODIFY COLUMN express_multiplier Nullable(Float64);
 ```
 
+Order customer name (for the order export), before order-service sends `customerName`. Not backfilled: older rows stay `NULL` until their order changes again.
+
+```sql
+ALTER TABLE qlaundry_analytics.orders_current ADD COLUMN IF NOT EXISTS customer_name Nullable(String) AFTER customer_id;
+```
+
 ## Full rebuild
 
 `TRUNCATE TABLE` every table (or `docker compose down -v && docker compose up -d` in dev), then run the backfill.

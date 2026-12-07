@@ -17,6 +17,7 @@ public record OrderSnapshot(
 	String orderId,
 	String orderNumber,
 	String customerId,
+	String customerName,
 	String serviceId,
 	String serviceName,
 	String unit,

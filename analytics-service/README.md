@@ -1,8 +1,8 @@
 # analytics-service
 
-Port **8105** · ClickHouse · Redis (streams)
+Port **8105** · ClickHouse · Redis (streams, export jobs) · Backblaze B2 (export files)
 
-Serves every stat card in the web app: dashboard, reports, staff, customers, services and promotions. It consumes events that [order-service](../order-service/README.md) (orders, price list), [user-service](../user-service/README.md) (staff, customers) and [promotion-service](../promotion-service/README.md) (promotions) publish to Redis streams, stores them in ClickHouse, and answers the read endpoints below. It has no Postgres and holds no personal data.
+Serves every stat card in the web app: dashboard, reports, staff, customers, services and promotions. It consumes events that [order-service](../order-service/README.md) (orders, price list), [user-service](../user-service/README.md) (staff, customers) and [promotion-service](../promotion-service/README.md) (promotions) publish to Redis streams, stores them in ClickHouse, and answers the read endpoints below. It also builds the order Excel export. It has no Postgres; the only personal data it holds is each order's customer name (for the export), never contact details.
 
 Modules: `analytics-domain`, `analytics-core`, `analytics-gateway`, `analytics-web-service`.
 
@@ -29,6 +29,8 @@ GET  /analytics/customer/totals   ?customerIds=a&customerIds=b (max 100)
      → {totals: [{customerId, totalOrders, totalSpend, lastOrderAt}]}
 GET  /analytics/promotion         → {totalPromotions, activePromotions, expiringSoon, monthRedemptions}
 GET  /analytics/service           → {totalServices, activeServices, popularServices, averagePrice}
+POST /analytics/export/order           {from, to} (yyyy-MM-dd) → 202 {exportId, status, from, to, expiresAt}
+GET  /analytics/export/order/download  ?exportId= → {url, expiresAt, fileName, rowCount, truncated}
 ```
 
 - **"This month"** means from the 1st, 00:00 in the tenant's time zone, until now. Counts like total staff, customers, services and promotions are tenant-wide totals as of now; "new", spend and redemption numbers cover this month.
@@ -47,6 +49,26 @@ GET  /analytics/service           → {totalServices, activeServices, popularSer
   - `QUARTER`: about three months, by week.
   - `YEAR`: the last 12 months, by month.
   - Empty buckets are returned as zero.
+
+## Order export
+
+"Export to Excel" on the order history page asks for a date range and returns at once; the file is built in the background and the staff member gets a notification when it is ready (or failed).
+
+- **Columns**: order number, customer, service, unit, unit price, quantity, weight, subtotal, discount, total, promo codes, priority, status, created at, completed at. One row per order created in the range (in the tenant's time zone), soft-deleted orders left out, cancelled orders included, oldest first. Times are in the tenant's time zone. Orders written before the customer name reached analytics have an empty customer cell.
+- **Range**: at most 366 days (both ends included); a longer range is a 400.
+- **Size**: the rows are streamed from ClickHouse straight into the sheet, so memory stays flat. A sheet holds at most 1,048,575 orders; beyond that the export stops and is marked `truncated`, and the app says so when you download it.
+- **One at a time**: a staff member with an export still running gets a 409. The slot frees itself after `active-ttl` (1h) if a worker dies.
+- **Lifetime**: the file is uploaded to `report/<tenantId>/<exportId>.xlsx` in the shared B2 bucket and can be downloaded for **1 day**. The download endpoint signs a 10-minute link and only for the staff member who asked; after a day it answers 404. B2 removes the file itself through a lifecycle rule on `report/` (see the root README); its daily schedule means the file is hidden 1–2 days after upload and deleted a day or two later.
+- **Retries**: a job stays pending in `analytics:export:order` until it finishes. If an instance dies mid-export, another one picks the job up after `reclaim.min-idle` (15m); after 3 attempts the export is marked failed and the staff member is told.
+- **Notification**: `notification:staff:ORDER_EXPORT_READY` / `ORDER_EXPORT_FAILED`, consumed by [notification-service](../notification-service/README.md).
+
+| Property | Default |
+|---|---|
+| `app.analytics.export.order.stream-key` / `job-key` / `active-key` | `analytics:export:order` / `…:job:` / `…:active:` |
+| `app.analytics.export.order.active-ttl` | `1h` |
+| `app.analytics.export.order.reclaim.min-idle` / `max-deliveries` | `15m` / `5` |
+| `app.notification.stream.staff.key` | `notification:staff:` (must match notification-service) |
+| `app.storage.b2.*` | same bucket and `APP_STORAGE_B2_*` variables as user- and order-service; `download-ttl` `10m` |
 
 ## How data arrives
 

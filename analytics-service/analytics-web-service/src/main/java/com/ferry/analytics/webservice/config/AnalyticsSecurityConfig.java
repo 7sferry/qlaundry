@@ -57,7 +57,7 @@ public class AnalyticsSecurityConfig{
 				.cors(corsConfigurer -> corsConfigurer.configurationSource(_ -> {
 					CorsConfiguration config = new CorsConfiguration();
 					config.setAllowedOrigins(List.of("http://localhost:8100", "https://localhost:8100"));
-					config.setAllowedMethods(List.of("GET"));
+					config.setAllowedMethods(List.of("GET", "POST", "PATCH", "PUT", "DELETE"));
 					config.setAllowedHeaders(List.of("*"));
 					config.setAllowCredentials(true);
 					return config;

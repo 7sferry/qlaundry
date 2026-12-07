@@ -23,6 +23,8 @@ Backend (Java)
   PostgreSQL JDBC Driver                                        BSD-2-Clause
   Eclipse Angus Mail (Jakarta Mail)                             EDL-1.0 (BSD-3-Clause)
   Open HTML to PDF                                              LGPL-2.1-or-later
+  FastExcel (org.dhatim)                                        Apache-2.0
+  AWS SDK for Java 2.x                                          Apache-2.0
 
 Frontend (web/)
   React, React DOM                                              MIT

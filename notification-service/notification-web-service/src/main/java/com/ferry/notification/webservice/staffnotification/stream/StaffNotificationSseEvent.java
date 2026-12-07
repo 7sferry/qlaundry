@@ -10,16 +10,16 @@ import com.ferry.notification.gateway.staffnotification.StaffNotificationPushMes
 public record StaffNotificationSseEvent(
 	String notificationId,
 	String type,
-	String orderId,
-	String orderNumber,
+	String referenceId,
+	String referenceNumber,
 	String actorName,
 	boolean selfAssigned,
 	boolean read,
 	long createdAt){
 
 	public static StaffNotificationSseEvent from(StaffNotificationPushMessage message){
-		return new StaffNotificationSseEvent(message.notificationId(), message.type(), message.orderId(),
-				message.orderNumber(), message.actorName(), message.selfAssigned(), message.read(),
+		return new StaffNotificationSseEvent(message.notificationId(), message.type(), message.referenceId(),
+				message.referenceNumber(), message.actorName(), message.selfAssigned(), message.read(),
 				message.createdAt());
 	}
 

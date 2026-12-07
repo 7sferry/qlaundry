@@ -19,6 +19,7 @@
 	<properties>
 		<java.version>25</java.version>
 		<clickhouse-client.version>0.9.8</clickhouse-client.version>
+		<fastexcel.version>0.20.3</fastexcel.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -40,6 +41,25 @@
 			<groupId>com.clickhouse</groupId>
 			<artifactId>client-v2</artifactId>
 			<version>${clickhouse-client.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>org.dhatim</groupId>
+			<artifactId>fastexcel</artifactId>
+			<version>${fastexcel.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>s3</artifactId>
+			<exclusions>
+				<exclusion>
+					<groupId>software.amazon.awssdk</groupId>
+					<artifactId>netty-nio-client</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.data</groupId>
+			<artifactId>spring-data-redis</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.slf4j</groupId>

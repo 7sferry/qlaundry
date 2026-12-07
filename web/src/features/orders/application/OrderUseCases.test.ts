@@ -118,6 +118,14 @@ function makeRepo(): { repo: OrderRepository; fns: Record<string, ReturnType<typ
 			...mockTicket,
 			objectKey: `order/attachment/tnt_1/photo-${++ticketCount}.webp`,
 		})),
+		requestExport: vi.fn().mockResolvedValue({exportId: 'exp_nov', expiresAt: '2026-12-08T03:00:00.000Z'}),
+		getExportDownload: vi.fn().mockResolvedValue({
+			url: 'https://b2.example/report/exp_nov.xlsx?sig=y',
+			fileName: 'orders-2026-11-01-to-2026-11-30.xlsx',
+			rowCount: 842,
+			truncated: false,
+			expiresAt: '2026-12-07T03:10:00.000Z',
+		}),
 	};
 	return {repo: fns as unknown as OrderRepository, fns};
 }
@@ -378,5 +386,61 @@ describe('orderUseCases', () => {
 			status: 'completed',
 			proofKey: 'order/attachment/tnt_1/photo-1.webp',
 		});
+	});
+
+	it('requestExport sends the range when it is valid', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = orderUseCases(repo);
+
+		const ticket = await useCases.requestExport({from: '2026-11-01', to: '2026-11-30'});
+
+		expect(fns.requestExport).toHaveBeenCalledWith({from: '2026-11-01', to: '2026-11-30'});
+		expect(ticket.exportId).toBe('exp_nov');
+	});
+
+	it('requestExport refuses a range that ends before it starts', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = orderUseCases(repo);
+
+		await expect(useCases.requestExport({from: '2026-11-30', to: '2026-11-01'}))
+				.rejects.toThrow('The start date must not be after the end date.');
+		expect(fns.requestExport).not.toHaveBeenCalled();
+	});
+
+	it('requestExport accepts a range of exactly 366 days', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = orderUseCases(repo);
+
+		await useCases.requestExport({from: '2025-12-02', to: '2026-12-02'});
+
+		expect(fns.requestExport).toHaveBeenCalledWith({from: '2025-12-02', to: '2026-12-02'});
+	});
+
+	it('requestExport refuses a range longer than 366 days', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = orderUseCases(repo);
+
+		await expect(useCases.requestExport({from: '2025-12-01', to: '2026-12-02'}))
+				.rejects.toThrow('An export can cover at most 366 days.');
+		expect(fns.requestExport).not.toHaveBeenCalled();
+	});
+
+	it('requestExport refuses a missing date', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = orderUseCases(repo);
+
+		await expect(useCases.requestExport({from: '', to: '2026-11-30'}))
+				.rejects.toThrow('Choose both a start and an end date.');
+		expect(fns.requestExport).not.toHaveBeenCalled();
+	});
+
+	it('getExportDownload asks the repository for a signed link', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = orderUseCases(repo);
+
+		const download = await useCases.getExportDownload('exp_nov');
+
+		expect(fns.getExportDownload).toHaveBeenCalledWith('exp_nov');
+		expect(download.fileName).toBe('orders-2026-11-01-to-2026-11-30.xlsx');
 	});
 });

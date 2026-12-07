@@ -3,13 +3,13 @@
  * on Desember 2026     *
  ************************/
 
-export type NotificationType = 'order_staff_assigned';
+export type NotificationType = 'order_staff_assigned' | 'order_export_ready' | 'order_export_failed';
 
 export interface StaffNotification {
 	id: string;
 	type: NotificationType;
-	orderId: string;
-	orderNumber: string;
+	referenceId: string;
+	referenceNumber: string;
 	actorName: string | null;
 	selfAssigned: boolean;
 	read: boolean;

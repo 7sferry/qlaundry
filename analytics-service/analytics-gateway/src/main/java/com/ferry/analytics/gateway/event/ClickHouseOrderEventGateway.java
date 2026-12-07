@@ -58,6 +58,7 @@ public class ClickHouseOrderEventGateway implements OrderEventGateway{
 		row.put("order_id", order.orderId());
 		row.put("order_number", order.orderNumber());
 		row.put("customer_id", order.customerId());
+		row.put("customer_name", order.customerName());
 		row.put("service_id", order.serviceId());
 		row.put("service_name", order.serviceName());
 		row.put("unit", order.unit());

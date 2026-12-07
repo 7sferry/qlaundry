@@ -15,6 +15,8 @@ export {StatCard} from './StatCard';
 export {PageHeader} from './PageHeader';
 export {Pagination} from './Pagination';
 export {Modal} from './Modal';
+export {DatePicker} from './DatePicker';
+export type {DatePickerProps} from './DatePicker';
 export {ConfirmDialog} from './ConfirmDialog';
 export {AvatarImage} from './AvatarImage';
 export {AvatarPicker} from './AvatarPicker';

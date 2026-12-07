@@ -91,7 +91,7 @@ public class OrderEventAnalyticsListener implements AnalyticsListener{
 
 	private static OrderSnapshot order(OrderAnalyticsMessage message){
 		return new OrderSnapshot(message.tenantId(), message.orderId(), message.orderNumber(),
-				message.customerId(), message.serviceId(), message.serviceName(), message.unit(), message.unitPrice(),
+				message.customerId(), message.customerName(), message.serviceId(), message.serviceName(), message.unit(), message.unitPrice(),
 				message.quantity(), message.weightKg(), message.subtotal(), message.discount(), message.totalPrice(),
 				message.priority(), message.paymentMethod(), message.paymentStatus(), message.status(),
 				instant(message.pickupAt()), instant(message.estimatedDeliveryAt()), instant(message.completedAt()),

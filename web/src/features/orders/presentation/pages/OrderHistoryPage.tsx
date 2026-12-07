@@ -5,7 +5,7 @@
 
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useNavigate, useSearchParams} from 'react-router-dom';
-import {FileText, MoreHorizontal, Package, PackagePlus, Search, Users, WashingMachine, X,} from 'lucide-react';
+import {FileSpreadsheet, FileText, MoreHorizontal, Package, PackagePlus, Search, Users, WashingMachine, X,} from 'lucide-react';
 import {
 	Badge,
 	type BadgeTone,
@@ -24,12 +24,14 @@ import {
 import {DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, type SortDirection} from '@/core/pagination/Pagination';
 import {formatCurrency, formatDatetime, formatRelative} from '@/core/utils/format';
 import {useAuth} from '@/features/auth/presentation/useAuth';
-import {useMachineOptions, useOrders, useStaffOptions} from '../useOrders';
+import {useMachineOptions, useOrderExport, useOrders, useStaffOptions} from '../useOrders';
 import MachinePickerModal from '../components/MachinePickerModal';
 import StaffPickerModal from '../components/StaffPickerModal';
 import CompleteOrderModal from '../components/CompleteOrderModal';
 import OrderPhotoImage from '../components/OrderPhotoImage';
 import PhotoLightbox from '../components/PhotoLightbox';
+import ExportOrdersModal from '../components/ExportOrdersModal';
+import type {OrderExportRange} from '../../domain/OrderExport';
 import type {Order, OrderAttachment, OrderStatus} from '../../domain/Order';
 import {CLOTHING_TYPE_LABELS, ORDER_ATTACHMENT_TYPE_LABELS, ORDER_STATUS_LABELS} from '../../domain/Order';
 import {MACHINE_TYPE_LABELS} from '../../domain/Machine';
@@ -70,6 +72,20 @@ const NEXT_STATUS_LABEL: Partial<Record<OrderStatus, string>> = {
 	out_for_delivery: 'Complete',
 };
 
+function isoDate(date: Date): string {
+	const month = String(date.getMonth() + 1).padStart(2, '0');
+	const day = String(date.getDate()).padStart(2, '0');
+	return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function defaultExportRange(from: string, to: string): OrderExportRange {
+	const today = new Date();
+	return {
+		from: from || isoDate(new Date(today.getFullYear(), today.getMonth(), 1)),
+		to: to || isoDate(today),
+	};
+}
+
 function orderPhotos(order: Order): OrderAttachment[] {
 	const photos = order.attachments ?? [];
 	return [
@@ -109,6 +125,9 @@ export default function OrderHistoryPage() {
 	const [completeSession, setCompleteSession] = useState(0);
 	const [completing, setCompleting] = useState(false);
 	const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+	const [exportRange, setExportRange] = useState<OrderExportRange | null>(null);
+	const [exporting, setExporting] = useState(false);
+	const {requestExport} = useOrderExport();
 
 	const [search, setSearch] = useState('');
 	const [openingInvoice, setOpeningInvoice] = useState(false);
@@ -270,6 +289,19 @@ export default function OrderHistoryPage() {
 		}
 	};
 
+	const handleExportConfirm = async (range: OrderExportRange) => {
+		setExporting(true);
+		try {
+			await requestExport(range);
+			toast.success('Export started. You will get a notification when the file is ready.');
+			setExportRange(null);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : 'Failed to start the export.');
+		} finally {
+			setExporting(false);
+		}
+	};
+
 	const closeDrawer = () => {
 		setSelectedOrder(null);
 		setLightboxIndex(null);
@@ -316,9 +348,14 @@ export default function OrderHistoryPage() {
 						title="Order history"
 						description={`${orders.length} orders on this page`}
 						actions={
-							<Button onClick={() => navigate('/orders/new')}>
-								<PackagePlus size={15}/> New order
-							</Button>
+							<div className="row" style={{gap: 8}}>
+								<Button variant="ghost" onClick={() => setExportRange(defaultExportRange(dateFrom, dateTo))}>
+									<FileSpreadsheet size={15}/> Export to Excel
+								</Button>
+								<Button onClick={() => navigate('/orders/new')}>
+									<PackagePlus size={15}/> New order
+								</Button>
+							</div>
 						}
 				/>
 
@@ -731,6 +768,15 @@ export default function OrderHistoryPage() {
 								submitting={completing}
 								onClose={() => setCompleteTarget(null)}
 								onConfirm={(proof) => void handleCompleteConfirm(proof)}
+						/>
+				)}
+
+				{exportRange && (
+						<ExportOrdersModal
+								initialRange={exportRange}
+								submitting={exporting}
+								onClose={() => setExportRange(null)}
+								onConfirm={(range) => void handleExportConfirm(range)}
 						/>
 				)}
 

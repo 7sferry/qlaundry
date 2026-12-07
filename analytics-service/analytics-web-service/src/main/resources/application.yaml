@@ -55,6 +55,36 @@ app:
           batch-size: 100
           # @Scheduled reads this as a plain number of minutes (see AnalyticsPelReclaimScheduler)
           interval-minutes: 1
+    export:
+      order:
+        # Redis stream the export worker reads (same consumer group and consumer name as the event streams)
+        stream-key: 'analytics:export:order'
+        # job JSON per export, expiring with the file (OrderExport.LIFETIME, 1 day)
+        job-key: 'analytics:export:order:job:'
+        # one running export per staff: <prefix><tenantId>:<staffId> = exportId
+        active-key: 'analytics:export:order:active:'
+        # safety net if a worker dies without releasing the slot
+        active-ttl: 1h
+        reclaim:
+          # an export still pending this long is assumed dead and re-run on another instance; keep it above the
+          # slowest export
+          min-idle: 15m
+          # the use case gives up after OrderExport.MAX_ATTEMPTS (3) runs; this only dead-letters unreadable entries
+          max-deliveries: 5
+  notification:
+    stream:
+      staff:
+        # must match app.notification.stream.staff.key in notification-service; full stream name is key + TYPE
+        key: 'notification:staff:'
+  storage:
+    b2:
+      # same bucket as user-service's avatars and order-service's photos; exports live under report/<tenantId>/
+      endpoint: '${APP_STORAGE_B2_ENDPOINT:https://s3.us-east-005.backblazeb2.com}'
+      region: ${APP_STORAGE_B2_REGION:us-east-005}
+      bucket: ${APP_STORAGE_B2_BUCKET:qlaundry}
+      key-id: ${APP_STORAGE_B2_KEYID:}
+      application-key: ${APP_STORAGE_B2_APPLICATIONKEY:}
+      download-ttl: 10m
   token:
     # the public half of user-service's RS256 key pair — this service only verifies access tokens
     public-key: "MCowBQYDK2VwAyEAewlqN7GKlxKGgyXUobhnMF+76ytxBpSKYX+r3bYMaVM="

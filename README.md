@@ -11,14 +11,15 @@ A multi-tenant laundry management system: each laundry business (a *tenant*) man
 - **Machines** — the laundry's washers, dryers and irons. Staff pick the machines an order runs on when they start processing it and can swap them while it is in progress; a machine can't be on two in-progress orders at once.
 - **Orders** — walk-in or registered customers, itemised clothing, express priority, pickup and delivery times, a status workflow (confirm → pickup → process → ready → deliver → complete, or cancel), and cash payment.
 - **Order photos** — up to 3 optional photos of the garments when an order is created, and 1 optional proof photo when it is completed. The browser shrinks each to a WebP of at most 1024 px on its longest side (smaller images keep their size, the proportions never change) and uploads it to the same private B2 bucket as profile photos; the order detail shows them as thumbnails that open full size.
-- **Staff notifications** — a staff member assigned to an order (by someone else or by themselves) gets a live pop-up and a bell badge, pushed over Server-Sent Events. Clicking one opens the order.
+- **Excel export** — any staff member can export the orders created in a date range (up to 366 days) to an `.xlsx` file from the order history page (order number, customer, service, unit, price, quantity, weight, subtotal, discount, total, promo codes, priority, status, created and completed time). The file is built in the background from the analytics store, and a notification says when it can be downloaded, for 1 day. One export runs per staff member at a time; a range with more than 1,048,575 orders (an Excel sheet's limit) is cut off there, and the app says so.
+- **Staff notifications** — a staff member assigned to an order (by someone else or by themselves) gets a live pop-up and a bell badge, pushed over Server-Sent Events. Clicking one opens the order; clicking an export notification downloads the file.
 - **Daily schedule** — today's due pickups and deliveries.
 - **Invoices** — a PDF per order, opened in the browser through a 1-hour signed link.
 - **Promo codes** — percentage or fixed-amount promotions with date windows, usage limits, discount caps, minimum subtotals and stacking rules. Several codes can be stacked on one order, and a live preview shows the discount before the order is saved.
 - **Dashboard & reports** — today/month revenue and order counts, growth versus last month, status distribution, revenue trends by week/month/quarter/year, and a per-service breakdown, all in the tenant's own time zone.
 - **Tenant settings** — business name, description, time zone and logo.
 - **Profile photos** — each staff member can upload a photo, and a super-staff can upload the tenant's logo; both show in the sidebar. Images are converted to a small WebP in the browser and stored in a private Backblaze B2 bucket, uploaded and viewed through short-lived signed links.
-- **Privacy** — customer and staff contact details are encrypted at rest (AES-256-GCM), and no personal data reaches the analytics store.
+- **Privacy** — customer and staff contact details are encrypted at rest (AES-256-GCM). The analytics store holds no contact details; the only personal data in it is each order's customer name, for the Excel export.
 
 ## Tech stack
 
@@ -43,7 +44,7 @@ A multi-tenant laundry management system: each laundry business (a *tenant*) man
 | `notification-service` | 8102 | Emails (registration, OTP, password changed) and live staff notifications (SSE) | Postgres `notif`, Redis | [README](notification-service/README.md) |
 | `order-service` | 8103 | Price list, machines, orders, schedule, invoices | Postgres `orders`, Redis | [README](order-service/README.md) |
 | `promotion-service` | 8104 | Promo codes and their redemption | Postgres `promotions`, Redis | [README](promotion-service/README.md) |
-| `analytics-service` | 8105 | Every stat card: dashboard, reports, staff, customers, services, promotions | ClickHouse, Redis | [README](analytics-service/README.md) |
+| `analytics-service` | 8105 | Every stat card: dashboard, reports, staff, customers, services, promotions; the order Excel export | ClickHouse, Redis, B2 | [README](analytics-service/README.md) |
 
 ```
 Browser ──https──▶ nginx gateway :8100 ──/api/*──▶ user / order / promotion / analytics services
@@ -52,6 +53,7 @@ Browser ──https──▶ nginx gateway :8100 ──/api/*──▶ user / or
 user-service ──Redis Stream──▶ notification-service ──SMTP──▶ email
 order-service ──Redis Stream──▶ notification-service ──SSE (/api/notification/stream)──▶ browser
 order / user / promotion-service ──Redis Streams──▶ analytics-service ──▶ ClickHouse
+analytics-service ──Redis Stream──▶ notification-service (order export ready / failed)
 order-service ──HTTP /internal──▶ user-service (customer check), promotion-service (redeem / release)
 ```
 
@@ -180,7 +182,7 @@ Every secret in an `application*.yaml` is written as `${ENV_VAR:dev default}`, t
 | `APP_CRYPTO_BLIND_INDEX_KEY` | user, order, notification | HMAC key for blind indexes (each service has its own) | dev key |
 | `APP_TOKEN_PRIVATE_KEY` | user | Ed25519 private key that signs access tokens | dev key |
 | `TURNSTILE_SECRET_KEY` | user | Cloudflare Turnstile secret | *required* |
-| `APP_STORAGE_B2_KEYID`, `APP_STORAGE_B2_APPLICATIONKEY` | user, order | Backblaze B2 application key (the same bucket and key for both) | *required* |
+| `APP_STORAGE_B2_KEYID`, `APP_STORAGE_B2_APPLICATIONKEY` | user, order, analytics | Backblaze B2 application key (the same bucket and key for all three) | *required* |
 | `APP_INTERNAL_USERSERVICE_APIKEY` | order | `<clientId>:<version>:<secret>` sent to user-service `/internal/` | dev key |
 | `APP_INTERNAL_PROMOTIONSERVICE_APIKEY` | order | the same, sent to promotion-service | dev key |
 | `APP_INVOICE_LINK_SECRET` | order | HMAC secret for signed invoice links | dev key |
@@ -191,13 +193,13 @@ Every secret in an `application*.yaml` is written as `${ENV_VAR:dev default}`, t
 
 Changing a crypto key or the token key on an existing database or session store makes the old data unreadable or the old tokens invalid; rotate them as the service READMEs describe instead of swapping them. `application-local.yaml` files are gitignored (`*local.*`), so real values for your own machine can sit there as defaults; never put them in `application.yaml`.
 
-### Photo storage (Backblaze B2)
+### File storage (Backblaze B2)
 
-Staff photos, tenant logos and order photos need a Backblaze B2 bucket; without one the app runs, but changing a profile photo, or creating/completing an order with a photo, answers 503. The free tier (10 GB stored, 2,500 downloads a day) is enough. In the Backblaze web console:
+Staff photos, tenant logos, order photos and Excel exports need a Backblaze B2 bucket; without one the app runs, but changing a profile photo, creating/completing an order with a photo, or downloading an export answers 503 (an export fails and its notification says so). The free tier (10 GB stored, 2,500 downloads a day) is enough. In the Backblaze web console:
 
 1. Create a **private** bucket (here `qlaundry`, endpoint `s3.us-east-005.backblazeb2.com`) with default encryption **SSE-B2**. Under **Caps & Alerts**, set every daily cap to $0 so nothing is ever billed.
-2. Create an **application key** limited to that bucket with **Read and Write** access. Start user-service and order-service with `APP_STORAGE_B2_KEYID` and `APP_STORAGE_B2_APPLICATIONKEY` set to it (never put them in yaml). Endpoint, region and bucket default to the values above in every profile and can be overridden with `APP_STORAGE_B2_ENDPOINT`, `APP_STORAGE_B2_REGION` and `APP_STORAGE_B2_BUCKET`.
-3. The bucket needs a CORS rule that lets the browser `PUT` to signed URLs, and a lifecycle rule that removes hidden file versions. The web console can't add custom headers to a CORS rule, so set both through the B2 native API with your **master** key, which is needed to change bucket settings (PowerShell 7):
+2. Create an **application key** limited to that bucket with **Read and Write** access. Start user-, order- and analytics-service with `APP_STORAGE_B2_KEYID` and `APP_STORAGE_B2_APPLICATIONKEY` set to it (never put them in yaml). Endpoint, region and bucket default to the values above in every profile and can be overridden with `APP_STORAGE_B2_ENDPOINT`, `APP_STORAGE_B2_REGION` and `APP_STORAGE_B2_BUCKET`.
+3. The bucket needs a CORS rule that lets the browser `PUT` to signed URLs, a lifecycle rule that removes hidden file versions, and one that hides Excel exports (`report/`) a day after upload. The web console can't add custom headers to a CORS rule, so set both through the B2 native API with your **master** key, which is needed to change bucket settings (PowerShell 7):
 
 ```powershell
 $basic  = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${keyId}:${appKey}"))
@@ -218,13 +220,16 @@ $body = @{
         allowedHeaders    = @('content-type', 'cache-control')
         maxAgeSeconds     = 86400
     })
-    lifecycleRules = @(@{fileNamePrefix = ''; daysFromHidingToDeleting = 1; daysFromUploadingToHiding = $null})
+    lifecycleRules = @(
+        @{fileNamePrefix = ''; daysFromHidingToDeleting = 1; daysFromUploadingToHiding = $null}
+        @{fileNamePrefix = 'report/'; daysFromHidingToDeleting = $null; daysFromUploadingToHiding = 1}
+    )
 } | ConvertTo-Json -Depth 6
 Invoke-RestMethod -Method Post -Uri "$api/b2api/v4/b2_update_bucket" -Headers $h -ContentType 'application/json' -Body $body |
     Select-Object bucketName, bucketType, corsRules, lifecycleRules | ConvertTo-Json -Depth 6
 ```
 
-`b2_update_bucket` replaces the bucket's whole CORS and lifecycle lists (the first printout shows what was there). Add your production origin to `allowedOrigins` when you have one. Check the CORS rule with the same preflight the browser sends:
+`b2_update_bucket` replaces the bucket's whole CORS and lifecycle lists (the first printout shows what was there). The two lifecycle rules overlap on `report/`, which B2 allows: for each setting the smallest non-null value of the matching rules wins, so an export is hidden by the `report/` rule and its hidden version deleted by the `''` rule. B2 runs lifecycle rules once a day, so an export is hidden 1–2 days after upload (a hidden file answers 404) and gone a day or two later; the 1-day download window itself is enforced by analytics-service. Add your production origin to `allowedOrigins` when you have one. Check the CORS rule with the same preflight the browser sends:
 
 ```powershell
 curl.exe -i -X OPTIONS "https://qlaundry.s3.us-east-005.backblazeb2.com/staff/avatar/test.webp" `

@@ -4,7 +4,7 @@
  ************************/
 
 import {type FC, useEffect, useRef, useState} from 'react';
-import {Bell, ClipboardList} from 'lucide-react';
+import {Bell, ClipboardList, FileSpreadsheet} from 'lucide-react';
 import {formatRelative} from '@/core/utils/format';
 import {useNotifications} from '../useNotifications';
 import NotificationMessage from './NotificationMessage';
@@ -40,7 +40,9 @@ const NotificationBell: FC = () => {
 					        setOpen(false);
 					        openNotification(notification);
 				        }}>
-					<span className="notification-item__icon"><ClipboardList size={16}/></span>
+					<span className="notification-item__icon">
+						{notification.type === 'order_staff_assigned' ? <ClipboardList size={16}/> : <FileSpreadsheet size={16}/>}
+					</span>
 					<span className="notification-item__body">
 						<span className="notification-item__text"><NotificationMessage notification={notification}/></span>
 						<small>{formatRelative(notification.createdAt)}</small>

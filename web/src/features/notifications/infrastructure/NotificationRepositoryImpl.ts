@@ -17,8 +17,8 @@ import {NOTIFICATION_ENDPOINTS} from './notificationEndpoints';
 interface NotificationApiItem {
 	notificationId: string;
 	type: string;
-	orderId: string;
-	orderNumber: string;
+	referenceId: string;
+	referenceNumber: string;
 	actorName: string | null;
 	selfAssigned: boolean;
 	read: boolean;
@@ -37,6 +37,8 @@ interface UnreadCountApiResponse {
 
 const NOTIFICATION_TYPE_FROM_WIRE: Record<string, NotificationType> = {
 	ORDER_STAFF_ASSIGNED: 'order_staff_assigned',
+	ORDER_EXPORT_READY: 'order_export_ready',
+	ORDER_EXPORT_FAILED: 'order_export_failed',
 };
 
 const NOTIFICATION_STREAM_EVENT = 'notification';
@@ -48,8 +50,8 @@ function toStaffNotification(item: NotificationApiItem): StaffNotification | nul
 	return {
 		id: item.notificationId,
 		type,
-		orderId: item.orderId,
-		orderNumber: item.orderNumber,
+		referenceId: item.referenceId,
+		referenceNumber: item.referenceNumber,
 		actorName: item.actorName ?? null,
 		selfAssigned: item.selfAssigned,
 		read: item.read,

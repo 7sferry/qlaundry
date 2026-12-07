@@ -28,6 +28,16 @@ import com.ferry.analytics.core.event.promotion.PromotionEventUseCase;
 import com.ferry.analytics.core.event.staff.DefaultStaffEventUseCase;
 import com.ferry.analytics.core.event.staff.StaffEventGateway;
 import com.ferry.analytics.core.event.staff.StaffEventUseCase;
+import com.ferry.analytics.core.export.order.create.DefaultOrderExportCreateUseCase;
+import com.ferry.analytics.core.export.order.create.OrderExportCreateGateway;
+import com.ferry.analytics.core.export.order.create.OrderExportCreateUseCase;
+import com.ferry.analytics.core.export.order.download.DefaultOrderExportDownloadUseCase;
+import com.ferry.analytics.core.export.order.download.OrderExportDownloadGateway;
+import com.ferry.analytics.core.export.order.download.OrderExportDownloadUseCase;
+import com.ferry.analytics.core.export.order.generate.DefaultOrderExportGenerateUseCase;
+import com.ferry.analytics.core.export.order.generate.OrderExportGenerateGateway;
+import com.ferry.analytics.core.export.order.generate.OrderExportGenerateUseCase;
+import com.ferry.analytics.core.export.order.generate.OrderExportRowGateway;
 import com.ferry.analytics.core.promotion.DefaultPromotionSummaryUseCase;
 import com.ferry.analytics.core.promotion.PromotionSummaryGateway;
 import com.ferry.analytics.core.promotion.PromotionSummaryUseCase;
@@ -40,6 +50,10 @@ import com.ferry.analytics.core.service.ServiceSummaryUseCase;
 import com.ferry.analytics.core.staff.DefaultStaffSummaryUseCase;
 import com.ferry.analytics.core.staff.StaffSummaryGateway;
 import com.ferry.analytics.core.staff.StaffSummaryUseCase;
+import com.ferry.analytics.core.tools.OrderExportNotifier;
+import com.ferry.analytics.core.tools.OrderExportStorage;
+import com.ferry.analytics.core.tools.OrderExportWorkbookWriter;
+import com.ferry.analytics.domain.export.OrderExport;
 import com.ferry.analytics.gateway.common.ClickHouseAnalyticStore;
 import com.ferry.analytics.gateway.common.AnalyticStore;
 import com.ferry.analytics.gateway.customer.ClickHouseCustomerSummaryGateway;
@@ -51,18 +65,38 @@ import com.ferry.analytics.gateway.event.ClickHouseLaundryServiceEventGateway;
 import com.ferry.analytics.gateway.event.ClickHouseOrderEventGateway;
 import com.ferry.analytics.gateway.event.ClickHousePromotionEventGateway;
 import com.ferry.analytics.gateway.event.ClickHouseStaffEventGateway;
+import com.ferry.analytics.gateway.export.B2OrderExportStorage;
+import com.ferry.analytics.gateway.export.ClickHouseOrderExportRowGateway;
+import com.ferry.analytics.gateway.export.FastExcelOrderExportWorkbookWriter;
+import com.ferry.analytics.gateway.export.OrderExportJobStore;
+import com.ferry.analytics.gateway.export.RedisOrderExportCreateGateway;
+import com.ferry.analytics.gateway.export.RedisOrderExportDownloadGateway;
+import com.ferry.analytics.gateway.export.RedisOrderExportGenerateGateway;
+import com.ferry.analytics.gateway.export.RedisOrderExportNotifier;
 import com.ferry.analytics.gateway.promotion.ClickHousePromotionSummaryGateway;
 import com.ferry.analytics.gateway.report.ClickHouseReportGateway;
 import com.ferry.analytics.gateway.service.ClickHouseServiceSummaryGateway;
 import com.ferry.analytics.gateway.staff.ClickHouseStaffSummaryGateway;
 import com.ferry.utils.json.DefaultJsonManager;
+import com.ferry.utils.generator.IdGenerator;
+import com.ferry.utils.generator.UlidGenerator;
 import com.ferry.utils.json.JsonManager;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
+import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 
@@ -73,6 +107,7 @@ import java.time.Duration;
 
 @Configuration
 @Lazy
+@EnableConfigurationProperties(OrderExportStorageProperties.class)
 public class AnalyticsWebConfig{
 
 	@Bean
@@ -232,6 +267,105 @@ public class AnalyticsWebConfig{
 	@Bean
 	ServiceSummaryUseCase serviceSummaryUseCase(ServiceSummaryGateway serviceSummaryGateway){
 		return new DefaultServiceSummaryUseCase(serviceSummaryGateway);
+	}
+
+	@Bean
+	IdGenerator idGenerator(){
+		return new UlidGenerator();
+	}
+
+	@Bean
+	S3Client orderExportS3Client(OrderExportStorageProperties properties){
+		return S3Client.builder()
+				.endpointOverride(URI.create(properties.endpoint()))
+				.region(Region.of(properties.region()))
+				.credentialsProvider(orderExportCredentials(properties))
+				.requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
+				.responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
+				.build();
+	}
+
+	@Bean
+	S3Presigner orderExportS3Presigner(OrderExportStorageProperties properties){
+		return S3Presigner.builder()
+				.endpointOverride(URI.create(properties.endpoint()))
+				.region(Region.of(properties.region()))
+				.credentialsProvider(orderExportCredentials(properties))
+				.build();
+	}
+
+	private static AwsCredentialsProvider orderExportCredentials(OrderExportStorageProperties properties){
+		return () -> AwsBasicCredentials.create(properties.keyId(), properties.applicationKey());
+	}
+
+	@Bean
+	OrderExportStorage orderExportStorage(S3Client orderExportS3Client, S3Presigner orderExportS3Presigner,
+	                                      OrderExportStorageProperties properties){
+		return new B2OrderExportStorage(orderExportS3Client, orderExportS3Presigner, properties.bucket(),
+				properties.downloadTtl());
+	}
+
+	@Bean
+	OrderExportWorkbookWriter orderExportWorkbookWriter(){
+		return new FastExcelOrderExportWorkbookWriter();
+	}
+
+	@Bean
+	OrderExportJobStore orderExportJobStore(StringRedisTemplate stringRedisTemplate, JsonManager jsonManager,
+	                                        @Value("${app.analytics.export.order.job-key}") String jobKeyPrefix,
+	                                        @Value("${app.analytics.export.order.active-key}") String activeKeyPrefix,
+	                                        @Value("${app.analytics.export.order.stream-key}") String streamKey,
+	                                        @Value("${app.analytics.export.order.active-ttl}") Duration activeTtl){
+		return new OrderExportJobStore(stringRedisTemplate, jsonManager, jobKeyPrefix, activeKeyPrefix, streamKey,
+				activeTtl);
+	}
+
+	@Bean
+	OrderExportNotifier orderExportNotifier(StringRedisTemplate stringRedisTemplate, JsonManager jsonManager,
+	                                        @Value("${app.notification.stream.staff.key}") String streamKeyPrefix){
+		return new RedisOrderExportNotifier(stringRedisTemplate, jsonManager, streamKeyPrefix);
+	}
+
+	@Bean
+	OrderExportCreateGateway orderExportCreateGateway(OrderExportJobStore orderExportJobStore){
+		return new RedisOrderExportCreateGateway(orderExportJobStore);
+	}
+
+	@Bean
+	OrderExportCreateUseCase orderExportCreateUseCase(OrderExportCreateGateway orderExportCreateGateway,
+	                                                  IdGenerator idGenerator, Clock clock){
+		return new DefaultOrderExportCreateUseCase(orderExportCreateGateway, idGenerator, clock);
+	}
+
+	@Bean
+	OrderExportGenerateGateway orderExportGenerateGateway(OrderExportJobStore orderExportJobStore){
+		return new RedisOrderExportGenerateGateway(orderExportJobStore);
+	}
+
+	@Bean
+	OrderExportRowGateway orderExportRowGateway(AnalyticStore analyticStore){
+		return new ClickHouseOrderExportRowGateway(analyticStore);
+	}
+
+	@Bean
+	OrderExportGenerateUseCase orderExportGenerateUseCase(OrderExportGenerateGateway orderExportGenerateGateway,
+	                                                      OrderExportRowGateway orderExportRowGateway,
+	                                                      OrderExportWorkbookWriter orderExportWorkbookWriter,
+	                                                      OrderExportStorage orderExportStorage,
+	                                                      OrderExportNotifier orderExportNotifier, Clock clock){
+		return new DefaultOrderExportGenerateUseCase(orderExportGenerateGateway, orderExportRowGateway,
+				orderExportWorkbookWriter, orderExportStorage, orderExportNotifier, clock, OrderExport.MAX_ROWS);
+	}
+
+	@Bean
+	OrderExportDownloadGateway orderExportDownloadGateway(OrderExportJobStore orderExportJobStore){
+		return new RedisOrderExportDownloadGateway(orderExportJobStore);
+	}
+
+	@Bean
+	OrderExportDownloadUseCase orderExportDownloadUseCase(OrderExportDownloadGateway orderExportDownloadGateway,
+	                                                      OrderExportStorage orderExportStorage, Clock clock){
+		return new DefaultOrderExportDownloadUseCase(orderExportDownloadGateway, orderExportStorage, clock);
 	}
 
 }

@@ -65,7 +65,7 @@ app:
         # daily XTRIM MINID cron for the email streams and the staff notification streams (see EmailStreamTrimScheduler)
         trim-cron: '0 30 3 * * *'
       staff:
-        # must match order-service's app.notification.stream.staff.key; full stream name is key + TYPE
+        # must match app.notification.stream.staff.key in order- and analytics-service; full stream name is key + TYPE
         key: 'notification:staff:'
         group: notification-service
         consumer: notification-web-service-1

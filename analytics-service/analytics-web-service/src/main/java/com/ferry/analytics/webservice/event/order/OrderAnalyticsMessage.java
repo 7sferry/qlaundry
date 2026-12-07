@@ -16,6 +16,7 @@ public record OrderAnalyticsMessage(
 	String orderId,
 	String orderNumber,
 	String customerId,
+	String customerName,
 	String serviceId,
 	String serviceName,
 	String unit,

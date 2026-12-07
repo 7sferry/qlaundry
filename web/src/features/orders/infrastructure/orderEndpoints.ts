@@ -19,6 +19,8 @@ export const ORDER_ENDPOINTS = {
 	attachmentUploadUrl: '/order/attachment/uploadUrl',
 	invoiceLink: '/invoice/link',
 	invoicePdf: '/public/invoice/pdf',
+	export: '/analytics/export/order',
+	exportDownload: '/analytics/export/order/download',
 	serviceList: '/service/list',
 	machineList: '/machine/list',
 	staffList: '/staff/list',

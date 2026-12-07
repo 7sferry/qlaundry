@@ -33,7 +33,7 @@ docker exec -it clickhouse clickhouse-client --user analytics --password 12345
   partitions (a `ReplacingMergeTree` only dedupes inside a partition).
 - Lookup values (`status`, `unit`, `priority`, …) are stored as their **enum names**, never order-service's `short`
   lookup ids.
-- **No PII**: no staff or customer name/username/phone/email/address, no `notes`/`staff_notes`. Rows are never
+- **No contact PII**: the only personal data is `orders_current.customer_name` (the order's customer name snapshot, for the order export; `NULL` on rows written before it existed). No staff names, no username/phone/email/address, no `notes`/`staff_notes`. Rows are never
   deleted; every producer soft-deletes, so `deleted = 1` rows stay and every query filters them out.
 
 ## Query conventions

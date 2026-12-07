@@ -12,6 +12,7 @@ import type {MachineOptionFilters, OrderFilters, StaffOptionFilters} from '../do
 import type {LaundryService} from '../domain/Service';
 import type {MachineOption, MachineType} from '../domain/Machine';
 import type {StaffOption} from '../domain/OrderStaff';
+import type {OrderExportDownload, OrderExportRange, OrderExportTicket} from '../domain/OrderExport';
 import {orderUseCases} from '../application/OrderUseCases';
 import {orderRepository} from '../infrastructure/OrderRepositoryImpl';
 
@@ -121,6 +122,17 @@ export function usePlaceOrder() {
 			[],
 	);
 	return {placeOrder};
+}
+
+export function useOrderExport() {
+	const requestExport = useCallback(
+			(range: OrderExportRange): Promise<OrderExportTicket> => useCases.requestExport(range), []);
+	const downloadExport = useCallback(async (exportId: string): Promise<OrderExportDownload> => {
+		const download = await useCases.getExportDownload(exportId);
+		window.location.assign(download.url);
+		return download;
+	}, []);
+	return {requestExport, downloadExport};
 }
 
 export function useServices() {

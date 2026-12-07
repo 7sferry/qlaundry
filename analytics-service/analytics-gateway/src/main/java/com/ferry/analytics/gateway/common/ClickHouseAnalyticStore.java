@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /************************
@@ -74,6 +75,22 @@ public class ClickHouseAnalyticStore implements AnalyticStore{
 			throw new AnalyticsStoreException("Interrupted while querying the analytics store", e);
 		}catch(Exception e){
 			throw new AnalyticsStoreException("Failed to query the analytics store", e);
+		}
+	}
+
+	@Override
+	public void stream(String sql, Map<String, Object> params, Consumer<ClickHouseBinaryFormatReader> consumer){
+		try(QueryResponse response = client.query(sql, params).get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+		    ClickHouseBinaryFormatReader reader = client.newBinaryFormatReader(response)){
+			while(reader.hasNext()){
+				reader.next();
+				consumer.accept(reader);
+			}
+		}catch(InterruptedException e){
+			Thread.currentThread().interrupt();
+			throw new AnalyticsStoreException("Interrupted while streaming from the analytics store", e);
+		}catch(Exception e){
+			throw new AnalyticsStoreException("Failed to stream rows from the analytics store", e);
 		}
 	}
 

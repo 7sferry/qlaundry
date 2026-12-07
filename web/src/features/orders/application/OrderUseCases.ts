@@ -8,6 +8,7 @@ import {putToSignedUrl, type SignedUploader} from '@/core/media/signedUpload';
 import type {MachineOptionFilters, OrderFilters, OrderRepository, StaffOptionFilters} from '../domain/OrderRepository';
 import type {CreateOrderInput, Order, UpdateOrderStatusInput} from '../domain/Order';
 import {MAX_ORDER_PHOTOS} from '../domain/Order';
+import {exportRangeDays, ORDER_EXPORT_MAX_RANGE_DAYS, type OrderExportRange} from '../domain/OrderExport';
 
 export const orderUseCases = (
 		repository: OrderRepository,
@@ -38,6 +39,19 @@ export const orderUseCases = (
 		return repository.updateOrderStatus({orderId, status: 'completed', ...(proofKey ? {proofKey} : {})});
 	};
 
+	const requestExport = async (range: OrderExportRange) => {
+		if (!range.from || !range.to) {
+			throw new Error('Choose both a start and an end date.');
+		}
+		if (range.from > range.to) {
+			throw new Error('The start date must not be after the end date.');
+		}
+		if (exportRangeDays(range) > ORDER_EXPORT_MAX_RANGE_DAYS) {
+			throw new Error(`An export can cover at most ${ORDER_EXPORT_MAX_RANGE_DAYS} days.`);
+		}
+		return repository.requestExport(range);
+	};
+
 	return {
 		listOrders: (filters?: OrderFilters) => repository.getOrders(filters),
 		getOrderById: (id: string) => repository.getOrderById(id),
@@ -51,5 +65,7 @@ export const orderUseCases = (
 		changeMachines: (orderId: string, machineIds: string[]) => repository.changeMachines(orderId, machineIds),
 		listStaffOptions: (filters?: StaffOptionFilters) => repository.getStaffOptions(filters),
 		changeStaffs: (orderId: string, staffIds: string[]) => repository.changeStaffs(orderId, staffIds),
+		requestExport,
+		getExportDownload: (exportId: string) => repository.getExportDownload(exportId),
 	};
 };

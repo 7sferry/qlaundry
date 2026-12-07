@@ -17,6 +17,7 @@ import type {
 import type {MachineOption, MachineType, OrderMachine} from '../domain/Machine';
 import type {OrderStaff, StaffOption} from '../domain/OrderStaff';
 import {UNKNOWN_STAFF_NAME} from '../domain/OrderStaff';
+import type {OrderExportDownload, OrderExportRange, OrderExportTicket} from '../domain/OrderExport';
 import type {
 	ClothingType,
 	CreateOrderInput,
@@ -119,6 +120,22 @@ interface OrderListApiResponse {
 interface InvoiceLinkApiResponse {
 	token: string;
 	expiresAt: number;
+}
+
+interface OrderExportApiResponse {
+	exportId: string;
+	status: string;
+	from: string;
+	to: string;
+	expiresAt: number;
+}
+
+interface OrderExportDownloadApiResponse {
+	url: string;
+	expiresAt: number;
+	fileName: string;
+	rowCount: number;
+	truncated: boolean;
 }
 
 interface ServiceListApiResponse {
@@ -398,6 +415,23 @@ export class OrderRepositoryImpl implements OrderRepository {
 
 	async requestAttachmentUpload(contentType: string, contentLength: number): Promise<SignedUploadTicket> {
 		return httpClient.post<SignedUploadTicket>(ORDER_ENDPOINTS.attachmentUploadUrl, {contentType, contentLength});
+	}
+
+	async requestExport(range: OrderExportRange): Promise<OrderExportTicket> {
+		const res = await httpClient.post<OrderExportApiResponse>(ORDER_ENDPOINTS.export, range);
+		return {exportId: res.exportId, expiresAt: toIso(res.expiresAt)};
+	}
+
+	async getExportDownload(exportId: string): Promise<OrderExportDownload> {
+		const res = await httpClient.get<OrderExportDownloadApiResponse>(
+				`${ORDER_ENDPOINTS.exportDownload}?exportId=${encodeURIComponent(exportId)}`);
+		return {
+			url: res.url,
+			fileName: res.fileName,
+			rowCount: res.rowCount,
+			truncated: res.truncated,
+			expiresAt: toIso(res.expiresAt),
+		};
 	}
 }
 

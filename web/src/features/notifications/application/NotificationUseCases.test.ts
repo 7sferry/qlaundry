@@ -11,8 +11,8 @@ import {notificationUseCases} from './NotificationUseCases';
 const mockNotification: StaffNotification = {
 	id: 'ntf_gorden_1',
 	type: 'order_staff_assigned',
-	orderId: 'ord_gorden_1',
-	orderNumber: 'INV-20261206-5MN7PQ',
+	referenceId: 'ord_gorden_1',
+	referenceNumber: 'INV-20261206-5MN7PQ',
 	actorName: 'Dewi Lestari',
 	selfAssigned: false,
 	read: false,

@@ -8,7 +8,7 @@ import java.util.List;
  ************************/
 
 public record StaffNotificationListRestResponse(List<Notification> notifications, String nextCursor, String prevCursor){
-	public record Notification(String notificationId, String type, String orderId, String orderNumber,
+	public record Notification(String notificationId, String type, String referenceId, String referenceNumber,
 	                           String actorName, boolean selfAssigned, boolean read, long createdAt){
 	}
 }

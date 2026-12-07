@@ -4,6 +4,7 @@ import com.ferry.notification.core.email.forgottenpassword.ForgottenPasswordEmai
 import com.ferry.notification.core.email.passwordchanged.PasswordChangedEmailUseCase;
 import com.ferry.notification.core.email.tenantregistration.TenantRegistrationEmailUseCase;
 import com.ferry.notification.core.staffnotification.assigned.StaffAssignedNotificationUseCase;
+import com.ferry.notification.core.staffnotification.exportfinished.OrderExportNotificationUseCase;
 import com.ferry.notification.domain.staffnotification.StaffNotificationType;
 import com.ferry.notification.domain.EmailType;
 import com.ferry.notification.webservice.email.forgottenpassword.ForgottenPasswordEmailStreamListener;
@@ -11,10 +12,12 @@ import com.ferry.notification.webservice.email.passwordchanged.PasswordChangedEm
 import com.ferry.notification.webservice.email.streamtrim.EmailStreamTrimScheduler;
 import com.ferry.notification.webservice.email.tenantregistration.TenantRegistrationEmailStreamListener;
 import com.ferry.notification.webservice.staffnotification.assigned.StaffAssignedNotificationStreamListener;
+import com.ferry.notification.webservice.staffnotification.exportfinished.OrderExportNotificationStreamListener;
 import com.ferry.notification.webservice.staffnotification.stream.StaffNotificationPushSubscriber;
 import com.ferry.notification.webservice.staffnotification.stream.StaffNotificationSseHub;
 import com.ferry.utils.json.JsonManager;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -117,14 +120,42 @@ public class NotificationStreamConfig{
 				stringRedisTemplate, streamKeyPrefix + StaffNotificationType.ORDER_STAFF_ASSIGNED.name(), group);
 	}
 
+	@Bean
+	OrderExportNotificationStreamListener orderExportReadyNotificationStreamListener(OrderExportNotificationUseCase orderExportNotificationUseCase,
+	                                                                                  JsonManager jsonManager,
+	                                                                                  StringRedisTemplate stringRedisTemplate,
+	                                                                                  @Value("${app.notification.stream.staff.key}") String streamKeyPrefix,
+	                                                                                  @Value("${app.notification.stream.staff.group}") String group){
+		return new OrderExportNotificationStreamListener(orderExportNotificationUseCase, jsonManager,
+				stringRedisTemplate, StaffNotificationType.ORDER_EXPORT_READY,
+				streamKeyPrefix + StaffNotificationType.ORDER_EXPORT_READY.name(), group);
+	}
+
+	@Bean
+	OrderExportNotificationStreamListener orderExportFailedNotificationStreamListener(OrderExportNotificationUseCase orderExportNotificationUseCase,
+	                                                                                   JsonManager jsonManager,
+	                                                                                   StringRedisTemplate stringRedisTemplate,
+	                                                                                   @Value("${app.notification.stream.staff.key}") String streamKeyPrefix,
+	                                                                                   @Value("${app.notification.stream.staff.group}") String group){
+		return new OrderExportNotificationStreamListener(orderExportNotificationUseCase, jsonManager,
+				stringRedisTemplate, StaffNotificationType.ORDER_EXPORT_FAILED,
+				streamKeyPrefix + StaffNotificationType.ORDER_EXPORT_FAILED.name(), group);
+	}
+
 	@Bean(destroyMethod = "stop")
 	StreamMessageListenerContainer<String, MapRecord<String, String, String>> staffNotificationListenerContainer(
 			RedisConnectionFactory redisConnectionFactory, StringRedisTemplate stringRedisTemplate,
 			StaffAssignedNotificationStreamListener staffAssignedNotificationStreamListener,
+			@Qualifier("orderExportReadyNotificationStreamListener")
+			OrderExportNotificationStreamListener orderExportReadyNotificationStreamListener,
+			@Qualifier("orderExportFailedNotificationStreamListener")
+			OrderExportNotificationStreamListener orderExportFailedNotificationStreamListener,
 			@Value("${app.notification.stream.staff.key}") String streamKeyPrefix,
 			@Value("${app.notification.stream.staff.group}") String group,
 			@Value("${app.notification.stream.staff.consumer}") String consumer){
-		List<String> streamKeys = List.of(streamKeyPrefix + StaffNotificationType.ORDER_STAFF_ASSIGNED.name());
+		List<String> streamKeys = List.of(streamKeyPrefix + StaffNotificationType.ORDER_STAFF_ASSIGNED.name(),
+				streamKeyPrefix + StaffNotificationType.ORDER_EXPORT_READY.name(),
+				streamKeyPrefix + StaffNotificationType.ORDER_EXPORT_FAILED.name());
 		StreamMessageListenerContainerOptions<String, MapRecord<String, String, String>> options =
 				StreamMessageListenerContainerOptions.builder()
 						.pollTimeout(Duration.ofSeconds(1))
@@ -134,6 +165,10 @@ public class NotificationStreamConfig{
 				StreamMessageListenerContainer.create(redisConnectionFactory, options);
 		subscribe(container, stringRedisTemplate, streamKeyPrefix + StaffNotificationType.ORDER_STAFF_ASSIGNED.name(),
 				group, consumer, staffAssignedNotificationStreamListener);
+		subscribe(container, stringRedisTemplate, streamKeyPrefix + StaffNotificationType.ORDER_EXPORT_READY.name(),
+				group, consumer, orderExportReadyNotificationStreamListener);
+		subscribe(container, stringRedisTemplate, streamKeyPrefix + StaffNotificationType.ORDER_EXPORT_FAILED.name(),
+				group, consumer, orderExportFailedNotificationStreamListener);
 		container.start();
 		return container;
 	}

@@ -7,6 +7,8 @@ import {type FC, type ReactNode, useCallback, useEffect, useRef, useState} from 
 import {useNavigate} from 'react-router-dom';
 import {useToast} from '@/core/ui';
 import {HttpError} from '@/core/http/HttpError';
+import {useOrderExport} from '@/features/orders/presentation/useOrders';
+import {ORDER_EXPORT_MAX_ROWS} from '@/features/orders/domain/OrderExport';
 import {NOTIFICATION_PAGE_SIZE, type StaffNotification} from '../domain/Notification';
 import {notificationUseCases} from '../application/NotificationUseCases';
 import {notificationRepository} from '../infrastructure/NotificationRepositoryImpl';
@@ -48,6 +50,7 @@ function nextVisible(signal: AbortSignal): Promise<void> {
 const NotificationProvider: FC<{ children: ReactNode }> = ({children}) => {
 	const navigate = useNavigate();
 	const toast = useToast();
+	const {downloadExport} = useOrderExport();
 	const [notifications, setNotifications] = useState<StaffNotification[]>([]);
 	const [nextCursor, setNextCursor] = useState<string | null>(null);
 	const [unreadCount, setUnreadCount] = useState(0);
@@ -146,9 +149,28 @@ const NotificationProvider: FC<{ children: ReactNode }> = ({children}) => {
 		};
 	}, [refreshSnapshot, receive]);
 
+	const openTarget = useCallback((notification: StaffNotification) => {
+		if (notification.type === 'order_staff_assigned') {
+			navigate(`/orders/history?orderId=${encodeURIComponent(notification.referenceId)}`);
+			return;
+		}
+		if (notification.type === 'order_export_failed') {
+			navigate('/orders/history');
+			return;
+		}
+		downloadExport(notification.referenceId)
+				.then((download) => {
+					if (download.truncated) {
+						toast.error(`The export holds only the first ${ORDER_EXPORT_MAX_ROWS.toLocaleString('en-US')} orders.`
+								+ ' Export a shorter period to get the rest.');
+					}
+				})
+				.catch((err) => toast.error(err instanceof Error ? err.message : 'Failed to download the export.'));
+	}, [downloadExport, navigate, toast]);
+
 	const openNotification = useCallback((notification: StaffNotification) => {
 		dismissBubble(notification.id);
-		navigate(`/orders/history?orderId=${encodeURIComponent(notification.orderId)}`);
+		openTarget(notification);
 		if (notification.read || readIds.current.has(notification.id)) return;
 		readIds.current.add(notification.id);
 		setNotifications((prev) => prev.map((n) => n.id === notification.id ? {...n, read: true} : n));
@@ -158,7 +180,7 @@ const NotificationProvider: FC<{ children: ReactNode }> = ({children}) => {
 			toast.error(err instanceof Error ? err.message : 'Failed to mark the notification as read.');
 			refreshSnapshot();
 		});
-	}, [dismissBubble, navigate, refreshSnapshot, toast]);
+	}, [dismissBubble, openTarget, refreshSnapshot, toast]);
 
 	const markAllRead = useCallback(async () => {
 		try {
