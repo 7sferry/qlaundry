@@ -40,7 +40,7 @@ public class FastExcelOrderExportWorkbookWriter implements OrderExportWorkbookWr
 	public OrderExportWorkbook open(OrderExport export){
 		Path file;
 		try{
-			file = Files.createTempFile("order-export-" + export.exportId() + "-", OrderExport.EXTENSION);
+			file = Files.createTempFile("order-export-" + export.exportId() + '-', OrderExport.EXTENSION);
 		}catch(IOException e){
 			throw new UncheckedIOException("Could not create the order export file", e);
 		}
@@ -89,27 +89,27 @@ public class FastExcelOrderExportWorkbookWriter implements OrderExportWorkbookWr
 		}
 
 		@Override
-		public void append(OrderExportRow order){
-			sheet.value(row, 0, order.orderNumber());
-			text(1, order.customerName());
-			sheet.value(row, 2, order.serviceName());
-			sheet.value(row, 3, order.unit());
-			money(4, order.unitPrice());
-			sheet.value(row, 5, order.quantity());
-			if(order.weightKg() != null){
-				sheet.value(row, 6, order.weightKg());
-				sheet.style(row, 6).format(WEIGHT_FORMAT).set();
+		public void append(OrderExportRow row){
+			sheet.value(this.row, 0, row.orderNumber());
+			text(1, row.customerName());
+			sheet.value(this.row, 2, row.serviceName());
+			sheet.value(this.row, 3, row.unit());
+			money(4, row.unitPrice());
+			sheet.value(this.row, 5, row.quantity());
+			if(row.weightKg() != null){
+				sheet.value(this.row, 6, row.weightKg());
+				sheet.style(this.row, 6).format(WEIGHT_FORMAT).set();
 			}
-			money(7, order.subtotal());
-			money(8, order.discount());
-			money(9, order.totalPrice());
-			text(10, order.promoCodes().isEmpty() ? null : String.join(", ", order.promoCodes()));
-			sheet.value(row, 11, order.priority());
-			sheet.value(row, 12, order.status());
-			dateTime(13, order.createdAt());
-			dateTime(14, order.completedAt());
-			row++;
-			if(row % FLUSH_EVERY == 0){
+			money(7, row.subtotal());
+			money(8, row.discount());
+			money(9, row.totalPrice());
+			text(10, row.promoCodes().isEmpty() ? null : String.join(", ", row.promoCodes()));
+			sheet.value(this.row, 11, row.priority());
+			sheet.value(this.row, 12, row.status());
+			dateTime(13, row.createdAt());
+			dateTime(14, row.completedAt());
+			this.row++;
+			if(this.row % FLUSH_EVERY == 0){
 				flush();
 			}
 		}

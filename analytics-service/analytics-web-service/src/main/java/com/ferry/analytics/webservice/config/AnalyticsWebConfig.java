@@ -135,8 +135,9 @@ public class AnalyticsWebConfig{
 
 	@Bean
 	AnalyticStore analyticStore(Client clickHouseClient, JsonManager jsonManager,
-	                            @Value("${app.clickhouse.timeout:10s}") Duration timeout){
-		return new ClickHouseAnalyticStore(clickHouseClient, jsonManager, timeout);
+	                            @Value("${app.clickhouse.timeout:10s}") Duration timeout,
+	                            @Value("${app.clickhouse.stream-timeout:2m}") Duration streamTimeout){
+		return new ClickHouseAnalyticStore(clickHouseClient, jsonManager, timeout, streamTimeout);
 	}
 
 	@Bean

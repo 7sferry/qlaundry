@@ -56,7 +56,7 @@ GET  /analytics/export/order/download  ?exportId= → {url, expiresAt, fileName,
 
 - **Columns**: order number, customer, service, unit, unit price, quantity, weight, subtotal, discount, total, promo codes, priority, status, created at, completed at. One row per order created in the range (in the tenant's time zone), soft-deleted orders left out, cancelled orders included, oldest first. Times are in the tenant's time zone. Orders written before the customer name reached analytics have an empty customer cell.
 - **Range**: at most 366 days (both ends included); a longer range is a 400.
-- **Size**: the rows are streamed from ClickHouse straight into the sheet, so memory stays flat. A sheet holds at most 1,048,575 orders; beyond that the export stops and is marked `truncated`, and the app says so when you download it.
+- **Size**: one query whose rows are streamed from ClickHouse straight into the sheet (ClickHouse sends them in blocks of about 65k rows), so memory stays flat. A sheet holds at most 1,048,575 orders; beyond that the export stops and is marked `truncated`, and the app says so when you download it.
 - **One at a time**: a staff member with an export still running gets a 409. The slot frees itself after `active-ttl` (1h) if a worker dies.
 - **Lifetime**: the file is uploaded to `report/<tenantId>/<exportId>.xlsx` in the shared B2 bucket and can be downloaded for **1 day**. The download endpoint signs a 10-minute link and only for the staff member who asked; after a day it answers 404. B2 removes the file itself through a lifecycle rule on `report/` (see the root README); its daily schedule means the file is hidden 1–2 days after upload and deleted a day or two later.
 - **Retries**: a job stays pending in `analytics:export:order` until it finishes. If an instance dies mid-export, another one picks the job up after `reclaim.min-idle` (15m); after 3 attempts the export is marked failed and the staff member is told.
@@ -66,6 +66,7 @@ GET  /analytics/export/order/download  ?exportId= → {url, expiresAt, fileName,
 |---|---|
 | `app.analytics.export.order.stream-key` / `job-key` / `active-key` | `analytics:export:order` / `…:job:` / `…:active:` |
 | `app.analytics.export.order.active-ttl` | `1h` |
+| `app.clickhouse.stream-timeout` | `2m` (how long the export waits for ClickHouse to start sending rows; other reads use `app.clickhouse.timeout`, `10s`) |
 | `app.analytics.export.order.reclaim.min-idle` / `max-deliveries` | `15m` / `5` |
 | `app.notification.stream.staff.key` | `notification:staff:` (must match notification-service) |
 | `app.storage.b2.*` | same bucket and `APP_STORAGE_B2_*` variables as user- and order-service; `download-ttl` `10m` |

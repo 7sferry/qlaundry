@@ -38,6 +38,7 @@ public class ClickHouseAnalyticStore implements AnalyticStore{
 	private final Client client;
 	private final JsonManager jsonManager;
 	private final Duration timeout;
+	private final Duration streamTimeout;
 
 	@SuppressWarnings("EmptyTryBlock")
 	@Override
@@ -80,7 +81,7 @@ public class ClickHouseAnalyticStore implements AnalyticStore{
 
 	@Override
 	public void stream(String sql, Map<String, Object> params, Consumer<ClickHouseBinaryFormatReader> consumer){
-		try(QueryResponse response = client.query(sql, params).get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+		try(QueryResponse response = client.query(sql, params).get(streamTimeout.toMillis(), TimeUnit.MILLISECONDS);
 		    ClickHouseBinaryFormatReader reader = client.newBinaryFormatReader(response)){
 			while(reader.hasNext()){
 				reader.next();

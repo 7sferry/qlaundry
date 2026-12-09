@@ -28,6 +28,8 @@ app:
     username: analytics
     password: ${APP_CLICKHOUSE_PASSWORD:12345}
     timeout: 10s
+    # wait for the first rows of a streamed read (the order export sorts the whole range before sending any)
+    stream-timeout: 2m
   analytics:
     stream:
       event:

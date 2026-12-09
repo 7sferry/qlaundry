@@ -52,6 +52,13 @@ public class ClickHouseOrderExportRowGateway implements OrderExportRowGateway{
 			    FROM order_promotions FINAL
 			    WHERE tenant_id = {tenantId:String}
 			      AND deleted = 0
+			      AND order_id IN (
+			          SELECT order_id
+			          FROM orders_current
+			          WHERE tenant_id = {tenantId:String}
+			            AND created_at >= {from:DateTime64(3, 'UTC')}
+			            AND created_at < {to:DateTime64(3, 'UTC')}
+			      )
 			    GROUP BY order_id
 			) AS p ON p.order_id = o.order_id
 			ORDER BY o.created_at, o.order_id

@@ -10,6 +10,8 @@ import {
 	type BadgeTone,
 	Button,
 	Card,
+	DateRangePicker,
+	type DateRangeValue,
 	Field,
 	Input,
 	Loading,
@@ -90,7 +92,7 @@ function formatWindow(p: Promotion): string {
 	return 'No expiry';
 }
 
-/** `<input type="datetime-local">` wants `YYYY-MM-DDTHH:mm` in the viewer's local time, not the UTC `Promotion.startAt`/`endAt` ISO string — using local getters (not `.slice()` on the ISO string) is what keeps the picker showing the same wall-clock moment the promotion was actually saved with. */
+/** `DateRangePicker` with `withTime` wants `YYYY-MM-DDTHH:mm` in the viewer's local time, not the UTC `Promotion.startAt`/`endAt` ISO string — using local getters (not `.slice()` on the ISO string) is what keeps the picker showing the same wall-clock moment the promotion was actually saved with. */
 function toDatetimeLocalValue(iso: string): string {
 	const d = new Date(iso);
 	const pad = (n: number) => String(n).padStart(2, '0');
@@ -103,6 +105,7 @@ interface PromotionFormProps {
 		e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
 	) => void;
 	updateCode: (e: React.ChangeEvent<HTMLInputElement>) => void;
+	setPeriod: (range: DateRangeValue) => void;
 	toggle: (key: 'combinable' | 'active') => (e: React.ChangeEvent<HTMLInputElement>) => void;
 	onSubmit: (e: React.SubmitEvent<HTMLFormElement>) => void;
 	onCancel: () => void;
@@ -110,7 +113,7 @@ interface PromotionFormProps {
 	editMode: boolean;
 }
 
-function PromotionForm({form, update, updateCode, toggle, onSubmit, onCancel, saving, editMode}: PromotionFormProps) {
+function PromotionForm({form, update, updateCode, setPeriod, toggle, onSubmit, onCancel, saving, editMode}: PromotionFormProps) {
 	const isFixedAmount = form.type === 'fixed_amount';
 	return (
 		<form onSubmit={onSubmit} style={{display: 'flex', flexDirection: 'column', gap: 0}}>
@@ -165,14 +168,16 @@ function PromotionForm({form, update, updateCode, toggle, onSubmit, onCancel, sa
 					       onChange={update('usageLimit')} placeholder="optional"/>
 				</Field>
 			</div>
-			<div className="row" style={{gap: 12}}>
-				<Field label="Start date & time" htmlFor="prStartAt">
-					<Input id="prStartAt" type="datetime-local" required value={form.startAt} onChange={update('startAt')}/>
-				</Field>
-				<Field label="End date & time" htmlFor="prEndAt">
-					<Input id="prEndAt" type="datetime-local" required value={form.endAt} onChange={update('endAt')}/>
-				</Field>
-			</div>
+			<Field label="Promotion period" htmlFor="prPeriod" hint="Start and end, with times">
+				<DateRangePicker
+						id="prPeriod"
+						label="promotion period"
+						withTime
+						presets="future"
+						value={{from: form.startAt, to: form.endAt}}
+						onChange={setPeriod}
+				/>
+			</Field>
 			<div className="row" style={{gap: 16, marginTop: 4, marginBottom: 8}}>
 				<label className="row" style={{gap: 6, fontSize: 13}}>
 					<input type="checkbox" checked={form.combinable} onChange={toggle('combinable')}/>
@@ -333,6 +338,9 @@ export default function PromotionsPage() {
 	const updateCode = (e: React.ChangeEvent<HTMLInputElement>) =>
 		setForm((prev) => ({...prev, code: e.target.value.toUpperCase()}));
 
+	const setPeriod = (range: DateRangeValue) =>
+		setForm((prev) => ({...prev, startAt: range.from, endAt: range.to}));
+
 	const toggleCheckbox = (key: 'combinable' | 'active') => (e: React.ChangeEvent<HTMLInputElement>) =>
 		setForm((prev) => ({...prev, [key]: e.target.checked}));
 
@@ -489,13 +497,13 @@ export default function PromotionsPage() {
 			</Card>
 
 			<Modal open={showAddModal} onClose={handleCancel} title="Add new promotion">
-				<PromotionForm form={form} update={update} updateCode={updateCode} toggle={toggleCheckbox}
+				<PromotionForm form={form} update={update} updateCode={updateCode} setPeriod={setPeriod} toggle={toggleCheckbox}
 				               onSubmit={handleSave}
 				               onCancel={handleCancel} saving={saving} editMode={false}/>
 			</Modal>
 
 			<Modal open={editMode} onClose={handleCancel} title={`Edit ${selectedPromotion?.name ?? 'promotion'}`}>
-				<PromotionForm form={form} update={update} updateCode={updateCode} toggle={toggleCheckbox}
+				<PromotionForm form={form} update={update} updateCode={updateCode} setPeriod={setPeriod} toggle={toggleCheckbox}
 				               onSubmit={handleSave}
 				               onCancel={handleCancel} saving={saving} editMode={true}/>
 			</Modal>

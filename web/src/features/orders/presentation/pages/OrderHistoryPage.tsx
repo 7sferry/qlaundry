@@ -12,6 +12,7 @@ import {
 	Button,
 	Card,
 	ConfirmDialog,
+	DateRangePicker,
 	Drawer,
 	Field,
 	Input,
@@ -72,20 +73,6 @@ const NEXT_STATUS_LABEL: Partial<Record<OrderStatus, string>> = {
 	out_for_delivery: 'Complete',
 };
 
-function isoDate(date: Date): string {
-	const month = String(date.getMonth() + 1).padStart(2, '0');
-	const day = String(date.getDate()).padStart(2, '0');
-	return `${date.getFullYear()}-${month}-${day}`;
-}
-
-function defaultExportRange(from: string, to: string): OrderExportRange {
-	const today = new Date();
-	return {
-		from: from || isoDate(new Date(today.getFullYear(), today.getMonth(), 1)),
-		to: to || isoDate(today),
-	};
-}
-
 function orderPhotos(order: Order): OrderAttachment[] {
 	const photos = order.attachments ?? [];
 	return [
@@ -125,7 +112,7 @@ export default function OrderHistoryPage() {
 	const [completeSession, setCompleteSession] = useState(0);
 	const [completing, setCompleting] = useState(false);
 	const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-	const [exportRange, setExportRange] = useState<OrderExportRange | null>(null);
+	const [exportOpen, setExportOpen] = useState(false);
 	const [exporting, setExporting] = useState(false);
 	const {requestExport} = useOrderExport();
 
@@ -294,7 +281,7 @@ export default function OrderHistoryPage() {
 		try {
 			await requestExport(range);
 			toast.success('Export started. You will get a notification when the file is ready.');
-			setExportRange(null);
+			setExportOpen(false);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to start the export.');
 		} finally {
@@ -349,7 +336,7 @@ export default function OrderHistoryPage() {
 						description={`${orders.length} orders on this page`}
 						actions={
 							<div className="row" style={{gap: 8}}>
-								<Button variant="ghost" onClick={() => setExportRange(defaultExportRange(dateFrom, dateTo))}>
+								<Button variant="ghost" onClick={() => setExportOpen(true)}>
 									<FileSpreadsheet size={15}/> Export to Excel
 								</Button>
 								<Button onClick={() => navigate('/orders/new')}>
@@ -379,11 +366,17 @@ export default function OrderHistoryPage() {
 								))}
 							</Select>
 						</Field>
-						<Field label="Created from" hint="Filters by order creation date">
-							<Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}/>
-						</Field>
-						<Field label="Created to" hint="Filters by order creation date">
-							<Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}/>
+						<Field label="Created" htmlFor="order-created-range" hint="Filters by order creation date">
+							<DateRangePicker
+									id="order-created-range"
+									label="creation date range"
+									placeholder="Any date"
+									value={{from: dateFrom, to: dateTo}}
+									onChange={(range) => {
+										setDateFrom(range.from);
+										setDateTo(range.to);
+									}}
+							/>
 						</Field>
 						<Field label="Sort by">
 							<Select
@@ -771,11 +764,10 @@ export default function OrderHistoryPage() {
 						/>
 				)}
 
-				{exportRange && (
+				{exportOpen && (
 						<ExportOrdersModal
-								initialRange={exportRange}
 								submitting={exporting}
-								onClose={() => setExportRange(null)}
+								onClose={() => setExportOpen(false)}
 								onConfirm={(range) => void handleExportConfirm(range)}
 						/>
 				)}

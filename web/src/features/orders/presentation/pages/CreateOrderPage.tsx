@@ -22,7 +22,20 @@ import {
 	X,
 	Zap,
 } from 'lucide-react';
-import {Badge, Button, Card, Field, Input, Modal, PageHeader, Pagination, Select, Textarea, useToast} from '@/core/ui';
+import {
+	Badge,
+	Button,
+	Card,
+	DateTimePicker,
+	Field,
+	Input,
+	Modal,
+	PageHeader,
+	Pagination,
+	Select,
+	Textarea,
+	useToast,
+} from '@/core/ui';
 import {formatCurrency} from '@/core/utils/format';
 import {usePlaceOrder, useServices} from '../useOrders';
 import {usePhotoDrafts} from '../usePhotoDrafts';
@@ -249,8 +262,7 @@ export default function CreateOrderPage() {
 
 	const resetEstimatedDelivery = () => setForm((prev) => ({...prev, estimatedDelivery: ''}));
 
-	const handlePickupChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-		const val = e.target.value;
+	const handlePickupChange = (val: string) => {
 		setForm((prev) => ({...prev, pickupDate: val, estimatedDelivery: ''}));
 	};
 
@@ -613,23 +625,23 @@ export default function CreateOrderPage() {
 						<Card title="4. Schedule & payment" subtitle="Choose the dates and payment method.">
 							<div className="form-grid">
 								<Field label="Pickup date & time" htmlFor="pickup">
-									<Input
+									<DateTimePicker
 										id="pickup"
-										type="datetime-local"
-										required
+										label="pickup date and time"
 										value={form.pickupDate}
 										onChange={handlePickupChange}
 										min={startOfTodayLocalDatetime()}
+										clearable={false}
 									/>
 								</Field>
 								<Field label="Estimated completion" htmlFor="delivery">
-									<Input
+									<DateTimePicker
 										id="delivery"
-										type="datetime-local"
-										required
+										label="estimated completion"
 										value={form.estimatedDelivery || autoDelivery(form.pickupDate)}
-										onChange={update('estimatedDelivery')}
+										onChange={(val) => setForm((prev) => ({...prev, estimatedDelivery: val}))}
 										min={form.pickupDate}
+										clearable={false}
 									/>
 								</Field>
 							</div>
