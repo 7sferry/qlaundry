@@ -7,10 +7,11 @@ import {ChevronDown, ChevronLeft, ChevronRight} from 'lucide-react';
 import {
 	type Bounds,
 	type CalendarView,
+	cx,
 	type DateRange,
-	type Mode,
 	monthCells,
 	navBlocked,
+	type PaneState,
 	paneTitle,
 	pickBounds,
 	type PickCell,
@@ -18,12 +19,6 @@ import {
 	WEEKDAYS,
 	yearCells,
 } from './calendar';
-
-export type PaneState = { mode: Mode; year: number };
-
-export const DAY_MODE: PaneState = {mode: 'day', year: 0};
-
-export const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(' ');
 
 export interface CalendarPaneProps {
 	side: 'left' | 'right' | 'single';

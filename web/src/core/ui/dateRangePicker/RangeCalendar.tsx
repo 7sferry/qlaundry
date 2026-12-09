@@ -4,7 +4,7 @@
  ************************/
 
 import React, {useState} from 'react';
-import CalendarPane, {cx, DAY_MODE, type PaneState} from './CalendarPane';
+import CalendarPane from './CalendarPane';
 import TimeSelect from './TimeSelect';
 import {useRovingDay} from './useRovingDay';
 import {
@@ -12,10 +12,13 @@ import {
 	type CalendarView,
 	clampDate,
 	compareMoments,
+	cx,
 	type DateRange,
+	DAY_MODE,
 	END_OF_DAY,
 	formatMoment,
 	type FullRange,
+	type PaneState,
 	pickDate,
 	presetAllowed,
 	type PresetKind,

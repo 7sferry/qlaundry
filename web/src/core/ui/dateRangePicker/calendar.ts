@@ -8,6 +8,7 @@ export const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'A
 export const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
 export type Mode = 'day' | 'month' | 'year';
+export type PaneState = { mode: Mode; year: number };
 export type CalendarView = { y: number; m: number };
 export type Bounds = { min: Date | null; max: Date | null };
 export type DateRange = { start: Date | null; end: Date | null };
@@ -42,6 +43,9 @@ export type Moment = { date: Date | null; time: Time | null };
 
 export const START_OF_DAY: Time = {hour: 0, minute: 0};
 export const END_OF_DAY: Time = {hour: 23, minute: 59};
+export const DAY_MODE: PaneState = {mode: 'day', year: 0};
+
+export const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(' ');
 
 const MIN_YEAR = 1;
 const MAX_YEAR = 9999;
