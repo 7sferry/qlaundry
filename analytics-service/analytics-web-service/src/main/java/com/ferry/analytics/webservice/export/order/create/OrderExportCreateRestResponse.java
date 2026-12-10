@@ -5,5 +5,6 @@ package com.ferry.analytics.webservice.export.order.create;
  * on Desember 2026     *
  ************************/
 
-public record OrderExportCreateRestResponse(String exportId, String status, String from, String to, long expiresAt){
+public record OrderExportCreateRestResponse(String exportId, String status, String from, String to, String format,
+                                            String delimiter, long expiresAt){
 }

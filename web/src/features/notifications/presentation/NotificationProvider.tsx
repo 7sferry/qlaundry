@@ -8,7 +8,6 @@ import {useNavigate} from 'react-router-dom';
 import {useToast} from '@/core/ui';
 import {HttpError} from '@/core/http/HttpError';
 import {useOrderExport} from '@/features/orders/presentation/useOrders';
-import {ORDER_EXPORT_MAX_ROWS} from '@/features/orders/domain/OrderExport';
 import {NOTIFICATION_PAGE_SIZE, type StaffNotification} from '../domain/Notification';
 import {notificationUseCases} from '../application/NotificationUseCases';
 import {notificationRepository} from '../infrastructure/NotificationRepositoryImpl';
@@ -159,12 +158,6 @@ const NotificationProvider: FC<{ children: ReactNode }> = ({children}) => {
 			return;
 		}
 		downloadExport(notification.referenceId)
-				.then((download) => {
-					if (download.truncated) {
-						toast.error(`The export holds only the first ${ORDER_EXPORT_MAX_ROWS.toLocaleString('en-US')} orders.`
-								+ ' Export a shorter period to get the rest.');
-					}
-				})
 				.catch((err) => toast.error(err instanceof Error ? err.message : 'Failed to download the export.'));
 	}, [downloadExport, navigate, toast]);
 

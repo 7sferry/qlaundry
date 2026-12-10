@@ -32,7 +32,7 @@ import CompleteOrderModal from '../components/CompleteOrderModal';
 import OrderPhotoImage from '../components/OrderPhotoImage';
 import PhotoLightbox from '../components/PhotoLightbox';
 import ExportOrdersModal from '../components/ExportOrdersModal';
-import type {OrderExportRange} from '../../domain/OrderExport';
+import type {OrderExportRequest} from '../../domain/OrderExport';
 import type {Order, OrderAttachment, OrderStatus} from '../../domain/Order';
 import {CLOTHING_TYPE_LABELS, ORDER_ATTACHMENT_TYPE_LABELS, ORDER_STATUS_LABELS} from '../../domain/Order';
 import {MACHINE_TYPE_LABELS} from '../../domain/Machine';
@@ -276,10 +276,10 @@ export default function OrderHistoryPage() {
 		}
 	};
 
-	const handleExportConfirm = async (range: OrderExportRange) => {
+	const handleExportConfirm = async (request: OrderExportRequest) => {
 		setExporting(true);
 		try {
-			await requestExport(range);
+			await requestExport(request);
 			toast.success('Export started. You will get a notification when the file is ready.');
 			setExportOpen(false);
 		} catch (err) {
@@ -337,7 +337,7 @@ export default function OrderHistoryPage() {
 						actions={
 							<div className="row" style={{gap: 8}}>
 								<Button variant="ghost" onClick={() => setExportOpen(true)}>
-									<FileSpreadsheet size={15}/> Export to Excel
+									<FileSpreadsheet size={15}/> Export
 								</Button>
 								<Button onClick={() => navigate('/orders/new')}>
 									<PackagePlus size={15}/> New order

@@ -1,7 +1,7 @@
 package com.ferry.analytics.gateway.export;
 
-import com.ferry.analytics.core.tools.OrderExportWorkbook;
-import com.ferry.analytics.core.tools.OrderExportWorkbookWriter;
+import com.ferry.analytics.core.tools.OrderExportFile;
+import com.ferry.analytics.core.tools.OrderExportFileWriter;
 import com.ferry.analytics.domain.export.OrderExport;
 import com.ferry.analytics.domain.export.OrderExportRow;
 import org.dhatim.fastexcel.Workbook;
@@ -17,14 +17,18 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.List;
+
+import static com.ferry.analytics.gateway.export.OrderExportFileSupport.HEADERS;
+import static com.ferry.analytics.gateway.export.OrderExportFileSupport.PROMO_CODE_SEPARATOR;
+import static com.ferry.analytics.gateway.export.OrderExportFileSupport.createTempFile;
+import static com.ferry.analytics.gateway.export.OrderExportFileSupport.deleteQuietly;
 
 /************************
  * Made by [MR Ferry™]  *
  * on Desember 2026     *
  ************************/
 
-public class FastExcelOrderExportWorkbookWriter implements OrderExportWorkbookWriter{
+public class FastExcelOrderExportFileWriter implements OrderExportFileWriter{
 	private static final String APPLICATION = "QLaundry";
 	private static final String VERSION = "1.0";
 	private static final String SHEET = "Orders";
@@ -32,18 +36,10 @@ public class FastExcelOrderExportWorkbookWriter implements OrderExportWorkbookWr
 	private static final String DATE_TIME_FORMAT = "yyyy-mm-dd hh:mm";
 	private static final String MONEY_FORMAT = "#,##0";
 	private static final String WEIGHT_FORMAT = "0.00";
-	private static final List<String> HEADERS = List.of("Order number", "Customer", "Service", "Unit", "Unit price",
-			"Quantity", "Weight (kg)", "Subtotal", "Discount", "Total", "Promo codes", "Priority", "Status",
-			"Created at", "Completed at");
 
 	@Override
-	public OrderExportWorkbook open(OrderExport export){
-		Path file;
-		try{
-			file = Files.createTempFile("order-export-" + export.exportId() + '-', OrderExport.EXTENSION);
-		}catch(IOException e){
-			throw new UncheckedIOException("Could not create the order export file", e);
-		}
+	public OrderExportFile open(OrderExport export){
+		Path file = createTempFile(export);
 		try{
 			return new FastExcelOrderExportWorkbook(file, export.timeZone());
 		}catch(IOException e){
@@ -55,22 +51,13 @@ public class FastExcelOrderExportWorkbookWriter implements OrderExportWorkbookWr
 		}
 	}
 
-	private static void deleteQuietly(Path file){
-		if(file == null){
-			return;
-		}
-		try{
-			Files.deleteIfExists(file);
-		}catch(IOException _){
-		}
-	}
-
-	private static final class FastExcelOrderExportWorkbook implements OrderExportWorkbook{
+	private static final class FastExcelOrderExportWorkbook implements OrderExportFile{
 		private final Path file;
 		private final ZoneId zone;
 		private final OutputStream output;
 		private final Workbook workbook;
-		private final Worksheet sheet;
+		private Worksheet sheet;
+		private int sheets;
 		private int row;
 		private boolean finished;
 
@@ -79,17 +66,15 @@ public class FastExcelOrderExportWorkbookWriter implements OrderExportWorkbookWr
 			this.zone = zone;
 			this.output = new BufferedOutputStream(Files.newOutputStream(file));
 			this.workbook = new Workbook(output, APPLICATION, VERSION);
-			this.sheet = workbook.newWorksheet(SHEET);
-			for(int column = 0; column < HEADERS.size(); column++){
-				sheet.value(0, column, HEADERS.get(column));
-				sheet.style(0, column).bold().set();
-			}
-			sheet.freezePane(0, 1);
-			row = 1;
+			newSheet();
 		}
 
 		@Override
 		public void append(OrderExportRow row){
+			if(this.row >= Worksheet.MAX_ROWS){
+				finishSheet();
+				newSheet();
+			}
 			sheet.value(this.row, 0, row.orderNumber());
 			text(1, row.customerName());
 			sheet.value(this.row, 2, row.serviceName());
@@ -103,7 +88,7 @@ public class FastExcelOrderExportWorkbookWriter implements OrderExportWorkbookWr
 			money(7, row.subtotal());
 			money(8, row.discount());
 			money(9, row.totalPrice());
-			text(10, row.promoCodes().isEmpty() ? null : String.join(", ", row.promoCodes()));
+			text(10, row.promoCodes().isEmpty() ? null : String.join(PROMO_CODE_SEPARATOR, row.promoCodes()));
 			sheet.value(this.row, 11, row.priority());
 			sheet.value(this.row, 12, row.status());
 			dateTime(13, row.createdAt());
@@ -135,6 +120,25 @@ public class FastExcelOrderExportWorkbookWriter implements OrderExportWorkbookWr
 				}
 			}
 			deleteQuietly(file);
+		}
+
+		private void newSheet(){
+			sheets++;
+			sheet = workbook.newWorksheet(sheets == 1 ? SHEET : SHEET + ' ' + sheets);
+			for(int column = 0; column < HEADERS.size(); column++){
+				sheet.value(0, column, HEADERS.get(column));
+				sheet.style(0, column).bold().set();
+			}
+			sheet.freezePane(0, 1);
+			row = 1;
+		}
+
+		private void finishSheet(){
+			try{
+				sheet.finish();
+			}catch(IOException e){
+				throw new UncheckedIOException("Could not write the order export file", e);
+			}
 		}
 
 		private void text(int column, String value){

@@ -11,5 +11,5 @@ import java.util.function.Consumer;
  ************************/
 
 public interface OrderExportRowGateway{
-	void streamRows(OrderExport export, int limit, Consumer<OrderExportRow> consumer);
+	void streamRows(OrderExport export, Consumer<OrderExportRow> consumer);
 }

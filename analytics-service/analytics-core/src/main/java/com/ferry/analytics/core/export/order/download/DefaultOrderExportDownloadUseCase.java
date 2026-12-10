@@ -36,7 +36,8 @@ public class DefaultOrderExportDownloadUseCase implements OrderExportDownloadUse
 		if(export.status() != OrderExportStatus.READY){
 			throw new OrderExportConflictException("This order export is not ready yet.");
 		}
-		OrderExportDownload download = storage.presignDownload(export.objectKey(), export.fileName());
+		OrderExportDownload download = storage.presignDownload(export.objectKey(), export.fileName(),
+				export.format().getContentType());
 		presenter.present(new OrderExportDownloadResponse(export, download));
 	}
 }

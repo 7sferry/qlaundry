@@ -1,10 +1,10 @@
 package com.ferry.analytics.core.export.order.generate;
 
 import com.ferry.analytics.core.export.order.generate.OrderExportGenerateResponse.Outcome;
+import com.ferry.analytics.core.tools.OrderExportFile;
+import com.ferry.analytics.core.tools.OrderExportFileWriter;
 import com.ferry.analytics.core.tools.OrderExportNotifier;
 import com.ferry.analytics.core.tools.OrderExportStorage;
-import com.ferry.analytics.core.tools.OrderExportWorkbook;
-import com.ferry.analytics.core.tools.OrderExportWorkbookWriter;
 import com.ferry.analytics.domain.export.OrderExport;
 import com.ferry.analytics.domain.export.OrderExportRow;
 import lombok.RequiredArgsConstructor;
@@ -22,11 +22,10 @@ import java.util.function.Consumer;
 public class DefaultOrderExportGenerateUseCase implements OrderExportGenerateUseCase{
 	private final OrderExportGenerateGateway gateway;
 	private final OrderExportRowGateway rowGateway;
-	private final OrderExportWorkbookWriter workbookWriter;
+	private final OrderExportFileWriter fileWriter;
 	private final OrderExportStorage storage;
 	private final OrderExportNotifier notifier;
 	private final Clock clock;
-	private final int maxRows;
 
 	@Override
 	public void execute(OrderExportGenerateRequest request, OrderExportGeneratePresenter presenter){
@@ -49,26 +48,26 @@ public class DefaultOrderExportGenerateUseCase implements OrderExportGenerateUse
 		}
 		OrderExport running = export.start();
 		gateway.save(running);
-		RowLimit rows;
+		long rows;
 		try{
 			rows = write(running);
 		}catch(RuntimeException e){
 			fail(running, e.getMessage(), presenter);
 			return;
 		}
-		OrderExport ready = running.ready(rows.count, rows.truncated, clock.instant());
+		OrderExport ready = running.ready(rows, clock.instant());
 		gateway.save(ready);
 		gateway.release(ready);
 		notifier.ready(ready);
 		presenter.present(new OrderExportGenerateResponse(ready.exportId(), Outcome.READY, ready, null));
 	}
 
-	private RowLimit write(OrderExport export){
-		try(OrderExportWorkbook workbook = workbookWriter.open(export)){
-			RowLimit rows = new RowLimit(workbook, maxRows);
-			rowGateway.streamRows(export, maxRows + 1, rows);
-			storage.upload(export.objectKey(), workbook.finish());
-			return rows;
+	private long write(OrderExport export){
+		try(OrderExportFile file = fileWriter.open(export)){
+			RowCounter rows = new RowCounter(file);
+			rowGateway.streamRows(export, rows);
+			storage.upload(export.objectKey(), file.finish(), export.format().getContentType());
+			return rows.count;
 		}
 	}
 
@@ -80,24 +79,17 @@ public class DefaultOrderExportGenerateUseCase implements OrderExportGenerateUse
 		presenter.present(new OrderExportGenerateResponse(failed.exportId(), Outcome.FAILED, failed, reason));
 	}
 
-	private static final class RowLimit implements Consumer<OrderExportRow>{
-		private final OrderExportWorkbook workbook;
-		private final int maxRows;
+	private static final class RowCounter implements Consumer<OrderExportRow>{
+		private final OrderExportFile file;
 		private long count;
-		private boolean truncated;
 
-		private RowLimit(OrderExportWorkbook workbook, int maxRows){
-			this.workbook = workbook;
-			this.maxRows = maxRows;
+		private RowCounter(OrderExportFile file){
+			this.file = file;
 		}
 
 		@Override
 		public void accept(OrderExportRow row){
-			if(count >= maxRows){
-				truncated = true;
-				return;
-			}
-			workbook.append(row);
+			file.append(row);
 			count++;
 		}
 	}

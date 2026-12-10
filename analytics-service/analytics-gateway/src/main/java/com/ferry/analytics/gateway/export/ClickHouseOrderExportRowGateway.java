@@ -62,19 +62,17 @@ public class ClickHouseOrderExportRowGateway implements OrderExportRowGateway{
 			    GROUP BY order_id
 			) AS p ON p.order_id = o.order_id
 			ORDER BY o.created_at, o.order_id
-			LIMIT {limit:UInt32}
 			SETTINGS do_not_merge_across_partitions_select_final = 1
 			""";
 
 	private final AnalyticStore store;
 
 	@Override
-	public void streamRows(OrderExport export, int limit, Consumer<OrderExportRow> consumer){
+	public void streamRows(OrderExport export, Consumer<OrderExportRow> consumer){
 		Map<String, Object> params = Map.of(
 				"tenantId", export.tenantId(),
 				"from", store.dateTime(export.fromInstant()),
-				"to", store.dateTime(export.toExclusiveInstant()),
-				"limit", String.valueOf(limit));
+				"to", store.dateTime(export.toExclusiveInstant()));
 		store.stream(ROWS_QUERY, params, reader -> consumer.accept(construct(reader)));
 	}
 

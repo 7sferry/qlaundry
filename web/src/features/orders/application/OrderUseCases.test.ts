@@ -123,7 +123,6 @@ function makeRepo(): { repo: OrderRepository; fns: Record<string, ReturnType<typ
 			url: 'https://b2.example/report/exp_nov.xlsx?sig=y',
 			fileName: 'orders-2026-11-01-to-2026-11-30.xlsx',
 			rowCount: 842,
-			truncated: false,
 			expiresAt: '2026-12-07T03:10:00.000Z',
 		}),
 	};
@@ -392,17 +391,27 @@ describe('orderUseCases', () => {
 		const {repo, fns} = makeRepo();
 		const useCases = orderUseCases(repo);
 
-		const ticket = await useCases.requestExport({from: '2026-11-01', to: '2026-11-30'});
+		const ticket = await useCases.requestExport({from: '2026-11-01', to: '2026-11-30', format: 'xlsx', delimiter: 'comma'});
 
-		expect(fns.requestExport).toHaveBeenCalledWith({from: '2026-11-01', to: '2026-11-30'});
+		expect(fns.requestExport).toHaveBeenCalledWith({from: '2026-11-01', to: '2026-11-30', format: 'xlsx', delimiter: 'comma'});
 		expect(ticket.exportId).toBe('exp_nov');
+	});
+
+	it('requestExport passes the CSV format and tab separator through', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = orderUseCases(repo);
+
+		await useCases.requestExport({from: '2026-10-01', to: '2026-10-31', format: 'csv', delimiter: 'tab'});
+
+		expect(fns.requestExport).toHaveBeenCalledWith(
+				{from: '2026-10-01', to: '2026-10-31', format: 'csv', delimiter: 'tab'});
 	});
 
 	it('requestExport refuses a range that ends before it starts', async () => {
 		const {repo, fns} = makeRepo();
 		const useCases = orderUseCases(repo);
 
-		await expect(useCases.requestExport({from: '2026-11-30', to: '2026-11-01'}))
+		await expect(useCases.requestExport({from: '2026-11-30', to: '2026-11-01', format: 'xlsx', delimiter: 'comma'}))
 				.rejects.toThrow('The start date must not be after the end date.');
 		expect(fns.requestExport).not.toHaveBeenCalled();
 	});
@@ -411,16 +420,16 @@ describe('orderUseCases', () => {
 		const {repo, fns} = makeRepo();
 		const useCases = orderUseCases(repo);
 
-		await useCases.requestExport({from: '2025-12-02', to: '2026-12-02'});
+		await useCases.requestExport({from: '2025-12-02', to: '2026-12-02', format: 'xlsx', delimiter: 'comma'});
 
-		expect(fns.requestExport).toHaveBeenCalledWith({from: '2025-12-02', to: '2026-12-02'});
+		expect(fns.requestExport).toHaveBeenCalledWith({from: '2025-12-02', to: '2026-12-02', format: 'xlsx', delimiter: 'comma'});
 	});
 
 	it('requestExport refuses a range longer than 366 days', async () => {
 		const {repo, fns} = makeRepo();
 		const useCases = orderUseCases(repo);
 
-		await expect(useCases.requestExport({from: '2025-12-01', to: '2026-12-02'}))
+		await expect(useCases.requestExport({from: '2025-12-01', to: '2026-12-02', format: 'xlsx', delimiter: 'comma'}))
 				.rejects.toThrow('An export can cover at most 366 days.');
 		expect(fns.requestExport).not.toHaveBeenCalled();
 	});
@@ -429,7 +438,7 @@ describe('orderUseCases', () => {
 		const {repo, fns} = makeRepo();
 		const useCases = orderUseCases(repo);
 
-		await expect(useCases.requestExport({from: '', to: '2026-11-30'}))
+		await expect(useCases.requestExport({from: '', to: '2026-11-30', format: 'xlsx', delimiter: 'comma'}))
 				.rejects.toThrow('Choose both a start and an end date.');
 		expect(fns.requestExport).not.toHaveBeenCalled();
 	});

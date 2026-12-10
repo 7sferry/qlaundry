@@ -24,7 +24,8 @@ public class DefaultOrderExportCreateUseCase implements OrderExportCreateUseCase
 	                    OrderExportCreatePresenter presenter){
 		request.validate();
 		OrderExport export = OrderExport.request(idGenerator.generateId(), principal.tenantId(), principal.userId(),
-				principal.fullName(), request.from(), request.to(), principal.timeZone(), clock.instant());
+				principal.fullName(), request.from(), request.to(), request.formatOrDefault(),
+				request.delimiterOrDefault(), principal.timeZone(), clock.instant());
 		if(!gateway.reserve(export)){
 			throw new OrderExportConflictException(
 					"You already have an order export running. You will be notified when it is done.");

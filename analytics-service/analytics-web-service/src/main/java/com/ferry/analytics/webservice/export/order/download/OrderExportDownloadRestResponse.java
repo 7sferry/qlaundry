@@ -5,6 +5,5 @@ package com.ferry.analytics.webservice.export.order.download;
  * on Desember 2026     *
  ************************/
 
-public record OrderExportDownloadRestResponse(String url, long expiresAt, String fileName, long rowCount,
-                                              boolean truncated){
+public record OrderExportDownloadRestResponse(String url, long expiresAt, String fileName, long rowCount){
 }

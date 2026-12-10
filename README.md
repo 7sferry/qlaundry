@@ -44,7 +44,7 @@ A multi-tenant laundry management system: each laundry business (a *tenant*) man
 | `notification-service` | 8102 | Emails (registration, OTP, password changed) and live staff notifications (SSE) | Postgres `notif`, Redis | [README](notification-service/README.md) |
 | `order-service` | 8103 | Price list, machines, orders, schedule, invoices | Postgres `orders`, Redis | [README](order-service/README.md) |
 | `promotion-service` | 8104 | Promo codes and their redemption | Postgres `promotions`, Redis | [README](promotion-service/README.md) |
-| `analytics-service` | 8105 | Every stat card: dashboard, reports, staff, customers, services, promotions; the order Excel export | ClickHouse, Redis, B2 | [README](analytics-service/README.md) |
+| `analytics-service` | 8105 | Every stat card: dashboard, reports, staff, customers, services, promotions; the order export (Excel or CSV) | ClickHouse, Redis, B2 | [README](analytics-service/README.md) |
 
 ```
 Browser ──https──▶ nginx gateway :8100 ──/api/*──▶ user / order / promotion / analytics services

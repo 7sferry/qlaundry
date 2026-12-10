@@ -20,19 +20,17 @@ import java.time.Duration;
 
 @RequiredArgsConstructor
 public class B2OrderExportStorage implements OrderExportStorage{
-	private static final String CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-
 	private final S3Client s3Client;
 	private final S3Presigner s3Presigner;
 	private final String bucket;
 	private final Duration downloadTtl;
 
 	@Override
-	public void upload(String objectKey, Path file){
+	public void upload(String objectKey, Path file, String contentType){
 		PutObjectRequest put = PutObjectRequest.builder()
 				.bucket(bucket)
 				.key(objectKey)
-				.contentType(CONTENT_TYPE)
+				.contentType(contentType)
 				.cacheControl("private, no-store")
 				.build();
 		try{
@@ -43,12 +41,12 @@ public class B2OrderExportStorage implements OrderExportStorage{
 	}
 
 	@Override
-	public OrderExportDownload presignDownload(String objectKey, String fileName){
+	public OrderExportDownload presignDownload(String objectKey, String fileName, String contentType){
 		try{
 			PresignedGetObjectRequest presigned = s3Presigner.presignGetObject(r -> r.signatureDuration(downloadTtl)
 					.getObjectRequest(g -> g.bucket(bucket)
 							.key(objectKey)
-							.responseContentType(CONTENT_TYPE)
+							.responseContentType(contentType)
 							.responseContentDisposition("attachment; filename=\"" + fileName + '"')));
 			return new OrderExportDownload(presigned.url().toString(), presigned.expiration());
 		}catch(RuntimeException e){

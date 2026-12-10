@@ -10,7 +10,7 @@ import java.nio.file.Path;
  ************************/
 
 public interface OrderExportStorage{
-	void upload(String objectKey, Path file);
+	void upload(String objectKey, Path file, String contentType);
 
-	OrderExportDownload presignDownload(String objectKey, String fileName);
+	OrderExportDownload presignDownload(String objectKey, String fileName, String contentType);
 }

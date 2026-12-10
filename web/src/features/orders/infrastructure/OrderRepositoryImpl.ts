@@ -17,7 +17,7 @@ import type {
 import type {MachineOption, MachineType, OrderMachine} from '../domain/Machine';
 import type {OrderStaff, StaffOption} from '../domain/OrderStaff';
 import {UNKNOWN_STAFF_NAME} from '../domain/OrderStaff';
-import type {OrderExportDownload, OrderExportRange, OrderExportTicket} from '../domain/OrderExport';
+import type {OrderExportDownload, OrderExportRequest, OrderExportTicket} from '../domain/OrderExport';
 import type {
 	ClothingType,
 	CreateOrderInput,
@@ -135,7 +135,6 @@ interface OrderExportDownloadApiResponse {
 	expiresAt: number;
 	fileName: string;
 	rowCount: number;
-	truncated: boolean;
 }
 
 interface ServiceListApiResponse {
@@ -417,8 +416,13 @@ export class OrderRepositoryImpl implements OrderRepository {
 		return httpClient.post<SignedUploadTicket>(ORDER_ENDPOINTS.attachmentUploadUrl, {contentType, contentLength});
 	}
 
-	async requestExport(range: OrderExportRange): Promise<OrderExportTicket> {
-		const res = await httpClient.post<OrderExportApiResponse>(ORDER_ENDPOINTS.export, range);
+	async requestExport(request: OrderExportRequest): Promise<OrderExportTicket> {
+		const res = await httpClient.post<OrderExportApiResponse>(ORDER_ENDPOINTS.export, {
+			from: request.from,
+			to: request.to,
+			format: request.format.toUpperCase(),
+			delimiter: request.delimiter.toUpperCase(),
+		});
 		return {exportId: res.exportId, expiresAt: toIso(res.expiresAt)};
 	}
 
@@ -429,7 +433,6 @@ export class OrderRepositoryImpl implements OrderRepository {
 			url: res.url,
 			fileName: res.fileName,
 			rowCount: res.rowCount,
-			truncated: res.truncated,
 			expiresAt: toIso(res.expiresAt),
 		};
 	}

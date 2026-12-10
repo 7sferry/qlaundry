@@ -9,7 +9,7 @@ import java.nio.file.Path;
  * on Desember 2026     *
  ************************/
 
-public interface OrderExportWorkbook extends AutoCloseable{
+public interface OrderExportFile extends AutoCloseable{
 	void append(OrderExportRow row);
 
 	Path finish();

@@ -18,6 +18,6 @@ public class WebOrderExportDownloadPresenter implements OrderExportDownloadPrese
 	public void present(OrderExportDownloadResponse response){
 		responseEntity = ResponseEntity.ok(new OrderExportDownloadRestResponse(response.download().url(),
 				response.download().expiresAt().toEpochMilli(), response.export().fileName(),
-				response.export().rowCount(), response.export().truncated()));
+				response.export().rowCount()));
 	}
 }

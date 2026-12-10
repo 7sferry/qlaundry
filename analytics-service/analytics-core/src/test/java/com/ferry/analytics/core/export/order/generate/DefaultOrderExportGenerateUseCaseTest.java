@@ -1,12 +1,14 @@
 package com.ferry.analytics.core.export.order.generate;
 
 import com.ferry.analytics.core.export.order.generate.OrderExportGenerateResponse.Outcome;
+import com.ferry.analytics.core.tools.OrderExportFile;
+import com.ferry.analytics.core.tools.OrderExportFileWriter;
 import com.ferry.analytics.core.tools.OrderExportNotifier;
 import com.ferry.analytics.core.tools.OrderExportStorage;
-import com.ferry.analytics.core.tools.OrderExportWorkbook;
-import com.ferry.analytics.core.tools.OrderExportWorkbookWriter;
 import com.ferry.analytics.domain.common.exception.OrderExportUnavailableException;
 import com.ferry.analytics.domain.export.OrderExport;
+import com.ferry.analytics.domain.export.OrderExportDelimiter;
+import com.ferry.analytics.domain.export.OrderExportFormat;
 import com.ferry.analytics.domain.export.OrderExportRow;
 import com.ferry.analytics.domain.export.OrderExportStatus;
 import jakarta.validation.ConstraintViolationException;
@@ -31,9 +33,7 @@ import java.util.function.Consumer;
 
 import static org.assertj.core.api.BDDSoftAssertions.thenSoftly;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willReturn;
@@ -53,8 +53,8 @@ class DefaultOrderExportGenerateUseCaseTest{
 	private static final String EXPORT_ID = "01EXPORTNOVEMBERFULL00000";
 	private static final Instant REQUESTED_AT = Instant.parse("2026-12-02T01:00:00Z");
 	private static final Instant NOW = Instant.parse("2026-12-02T01:00:40Z");
-	private static final int MAX_ROWS = 2;
 	private static final Path FILE = Path.of("orders-export-test.xlsx");
+	private static final String XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 	private static final OrderExportRow ROW_ONE = OrderExportRow.builder()
 			.orderNumber("INV-20261103-K2M8QA")
 			.customerName("Sari Wulandari")
@@ -93,9 +93,9 @@ class DefaultOrderExportGenerateUseCaseTest{
 	@Mock
 	OrderExportRowGateway rowGateway;
 	@Mock
-	OrderExportWorkbookWriter workbookWriter;
+	OrderExportFileWriter fileWriter;
 	@Mock
-	OrderExportWorkbook workbook;
+	OrderExportFile file;
 	@Mock
 	OrderExportStorage storage;
 	@Mock
@@ -110,9 +110,9 @@ class DefaultOrderExportGenerateUseCaseTest{
 	DefaultOrderExportGenerateUseCase useCase;
 
 	@BeforeEach
-	void givenASheetLimitOfTwoRows(){
-		useCase = new DefaultOrderExportGenerateUseCase(gateway, rowGateway, workbookWriter, storage, notifier,
-				Clock.fixed(NOW, ZoneOffset.UTC), MAX_ROWS);
+	void givenTheClockFortySecondsAfterTheRequest(){
+		useCase = new DefaultOrderExportGenerateUseCase(gateway, rowGateway, fileWriter, storage, notifier,
+				Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 
 	@Test
@@ -135,16 +135,17 @@ class DefaultOrderExportGenerateUseCaseTest{
 			softly.then(responseCaptor.getValue().outcome()).isEqualTo(Outcome.SKIPPED);
 			softly.then(responseCaptor.getValue().exportId()).isEqualTo(EXPORT_ID);
 		});
-		then(workbookWriter).shouldHaveNoInteractions();
+		then(fileWriter).shouldHaveNoInteractions();
 		then(notifier).shouldHaveNoInteractions();
 	}
 
 	@Test
 	void givenAnExportThatIsAlreadyReady_thenSkipsTheRedelivery(){
 		OrderExport ready = OrderExport.request(EXPORT_ID, TENANT_ID, STAFF_ID, "Larasati",
-						LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), ZoneId.of("Asia/Jakarta"), REQUESTED_AT)
+						LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), OrderExportFormat.XLSX,
+				OrderExportDelimiter.COMMA, ZoneId.of("Asia/Jakarta"), REQUESTED_AT)
 				.start()
-				.ready(12, false, REQUESTED_AT.plusSeconds(20));
+				.ready(12, REQUESTED_AT.plusSeconds(20));
 		willReturn(Optional.of(ready)).given(gateway).find(EXPORT_ID);
 
 		useCase.execute(new OrderExportGenerateRequest(EXPORT_ID), presenter);
@@ -153,14 +154,15 @@ class DefaultOrderExportGenerateUseCaseTest{
 		thenSoftly(softly -> softly.then(responseCaptor.getValue().outcome()).isEqualTo(Outcome.SKIPPED));
 		then(gateway).should().find(EXPORT_ID);
 		then(gateway).shouldHaveNoMoreInteractions();
-		then(workbookWriter).shouldHaveNoInteractions();
+		then(fileWriter).shouldHaveNoInteractions();
 		then(notifier).shouldHaveNoInteractions();
 	}
 
 	@Test
 	void givenAnExportThatCrashedThreeTimes_thenMarksItFailedAndTellsTheStaff(){
 		OrderExport crashed = OrderExport.request(EXPORT_ID, TENANT_ID, STAFF_ID, "Larasati",
-						LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), ZoneId.of("Asia/Jakarta"), REQUESTED_AT)
+						LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), OrderExportFormat.XLSX,
+				OrderExportDelimiter.COMMA, ZoneId.of("Asia/Jakarta"), REQUESTED_AT)
 				.start()
 				.start()
 				.start();
@@ -178,30 +180,30 @@ class DefaultOrderExportGenerateUseCaseTest{
 			softly.then(responseCaptor.getValue().outcome()).isEqualTo(Outcome.FAILED);
 			softly.then(responseCaptor.getValue().reason()).isEqualTo("Gave up after 3 attempts");
 		});
-		then(workbookWriter).shouldHaveNoInteractions();
+		then(fileWriter).shouldHaveNoInteractions();
 	}
 
 	@Test
 	void givenOrdersInTheRange_thenWritesUploadsAndTellsTheStaffItIsReady(){
 		OrderExport pending = OrderExport.request(EXPORT_ID, TENANT_ID, STAFF_ID, "Larasati",
-				LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), ZoneId.of("Asia/Jakarta"), REQUESTED_AT);
+				LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), OrderExportFormat.XLSX,
+				OrderExportDelimiter.COMMA, ZoneId.of("Asia/Jakarta"), REQUESTED_AT);
 		willReturn(Optional.of(pending)).given(gateway).find(EXPORT_ID);
-		willReturn(workbook).given(workbookWriter).open(any(OrderExport.class));
+		willReturn(file).given(fileWriter).open(any(OrderExport.class));
 		willAnswer(invocation -> {
-			Consumer<OrderExportRow> consumer = invocation.getArgument(2);
+			Consumer<OrderExportRow> consumer = invocation.getArgument(1);
 			consumer.accept(ROW_ONE);
 			consumer.accept(ROW_TWO);
 			return null;
-		}).given(rowGateway).streamRows(any(OrderExport.class), anyInt(), any(Consumer.class));
-		willReturn(FILE).given(workbook).finish();
+		}).given(rowGateway).streamRows(any(OrderExport.class), any(Consumer.class));
+		willReturn(FILE).given(file).finish();
 
 		useCase.execute(new OrderExportGenerateRequest(EXPORT_ID), presenter);
 
-		then(rowGateway).should().streamRows(any(OrderExport.class), eq(MAX_ROWS + 1), any(Consumer.class));
-		then(workbook).should().append(ROW_ONE);
-		then(workbook).should().append(ROW_TWO);
-		then(workbook).should().close();
-		then(storage).should().upload("report/" + TENANT_ID + '/' + EXPORT_ID + ".xlsx", FILE);
+		then(file).should().append(ROW_ONE);
+		then(file).should().append(ROW_TWO);
+		then(file).should().close();
+		then(storage).should().upload("report/" + TENANT_ID + '/' + EXPORT_ID + ".xlsx", FILE, XLSX_TYPE);
 		then(gateway).should(times(2)).save(exportCaptor.capture());
 		OrderExport running = exportCaptor.getAllValues().get(0);
 		OrderExport ready = exportCaptor.getAllValues().get(1);
@@ -213,52 +215,56 @@ class DefaultOrderExportGenerateUseCaseTest{
 			softly.then(running.attempts()).isEqualTo(1);
 			softly.then(ready.status()).isEqualTo(OrderExportStatus.READY);
 			softly.then(ready.rowCount()).isEqualTo(2);
-			softly.then(ready.truncated()).isFalse();
 			softly.then(ready.finishedAt()).isEqualTo(NOW);
 			softly.then(responseCaptor.getValue().outcome()).isEqualTo(Outcome.READY);
 		});
 	}
 
 	@Test
-	void givenMoreOrdersThanTheSheetHolds_thenStopsAtTheLimitAndMarksTheExportTruncated(){
+	void givenACsvExport_thenWritesEveryOrderAndUploadsItAsCsv(){
+		Path csv = Path.of("orders-export-test.csv");
 		OrderExport pending = OrderExport.request(EXPORT_ID, TENANT_ID, STAFF_ID, "Larasati",
-				LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), ZoneId.of("Asia/Jakarta"), REQUESTED_AT);
+				LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), OrderExportFormat.CSV,
+				OrderExportDelimiter.TAB, ZoneId.of("Asia/Jakarta"), REQUESTED_AT);
 		willReturn(Optional.of(pending)).given(gateway).find(EXPORT_ID);
-		willReturn(workbook).given(workbookWriter).open(any(OrderExport.class));
+		willReturn(file).given(fileWriter).open(any(OrderExport.class));
 		willAnswer(invocation -> {
-			Consumer<OrderExportRow> consumer = invocation.getArgument(2);
+			Consumer<OrderExportRow> consumer = invocation.getArgument(1);
 			consumer.accept(ROW_ONE);
 			consumer.accept(ROW_TWO);
 			consumer.accept(ROW_THREE);
 			return null;
-		}).given(rowGateway).streamRows(any(OrderExport.class), anyInt(), any(Consumer.class));
-		willReturn(FILE).given(workbook).finish();
+		}).given(rowGateway).streamRows(any(OrderExport.class), any(Consumer.class));
+		willReturn(csv).given(file).finish();
 
 		useCase.execute(new OrderExportGenerateRequest(EXPORT_ID), presenter);
 
-		then(workbook).should(times(2)).append(any(OrderExportRow.class));
-		then(workbook).should().append(ROW_ONE);
-		then(workbook).should().append(ROW_TWO);
+		then(fileWriter).should().open(exportCaptor.capture());
+		then(file).should(times(3)).append(any(OrderExportRow.class));
+		then(storage).should().upload("report/" + TENANT_ID + '/' + EXPORT_ID + ".csv", csv,
+				"text/csv; charset=UTF-8");
 		then(notifier).should().ready(exportCaptor.capture());
 		thenSoftly(softly -> {
-			softly.then(exportCaptor.getValue().rowCount()).isEqualTo(2);
-			softly.then(exportCaptor.getValue().truncated()).isTrue();
+			softly.then(exportCaptor.getAllValues().get(0).format()).isEqualTo(OrderExportFormat.CSV);
+			softly.then(exportCaptor.getAllValues().get(0).delimiter()).isEqualTo(OrderExportDelimiter.TAB);
+			softly.then(exportCaptor.getAllValues().get(1).rowCount()).isEqualTo(3);
 		});
 	}
 
 	@Test
 	void givenTheUploadFails_thenMarksTheExportFailedAndTellsTheStaff(){
 		OrderExport pending = OrderExport.request(EXPORT_ID, TENANT_ID, STAFF_ID, "Larasati",
-				LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), ZoneId.of("Asia/Jakarta"), REQUESTED_AT);
+				LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), OrderExportFormat.XLSX,
+				OrderExportDelimiter.COMMA, ZoneId.of("Asia/Jakarta"), REQUESTED_AT);
 		willReturn(Optional.of(pending)).given(gateway).find(EXPORT_ID);
-		willReturn(workbook).given(workbookWriter).open(any(OrderExport.class));
-		willReturn(FILE).given(workbook).finish();
+		willReturn(file).given(fileWriter).open(any(OrderExport.class));
+		willReturn(FILE).given(file).finish();
 		willThrow(new OrderExportUnavailableException("Could not upload the order export", null))
-				.given(storage).upload(anyString(), any(Path.class));
+				.given(storage).upload(anyString(), any(Path.class), anyString());
 
 		useCase.execute(new OrderExportGenerateRequest(EXPORT_ID), presenter);
 
-		then(workbook).should().close();
+		then(file).should().close();
 		then(gateway).should(times(2)).save(exportCaptor.capture());
 		OrderExport failed = exportCaptor.getAllValues().get(1);
 		then(gateway).should().release(failed);

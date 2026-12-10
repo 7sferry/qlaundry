@@ -8,6 +8,25 @@ export interface OrderExportRange {
 	to: string;
 }
 
+export type OrderExportFormat = 'xlsx' | 'csv';
+
+export type OrderExportDelimiter = 'comma' | 'tab';
+
+export interface OrderExportRequest extends OrderExportRange {
+	format: OrderExportFormat;
+	delimiter: OrderExportDelimiter;
+}
+
+export const ORDER_EXPORT_FORMAT_LABELS: Record<OrderExportFormat, string> = {
+	xlsx: 'Excel (.xlsx)',
+	csv: 'CSV (.csv)',
+};
+
+export const ORDER_EXPORT_DELIMITER_LABELS: Record<OrderExportDelimiter, string> = {
+	comma: 'Comma (,)',
+	tab: 'Tab',
+};
+
 export interface OrderExportTicket {
 	exportId: string;
 	expiresAt: string;
@@ -17,11 +36,8 @@ export interface OrderExportDownload {
 	url: string;
 	fileName: string;
 	rowCount: number;
-	truncated: boolean;
 	expiresAt: string;
 }
-
-export const ORDER_EXPORT_MAX_ROWS = 1_048_575;
 
 export const ORDER_EXPORT_MAX_RANGE_DAYS = 366;
 

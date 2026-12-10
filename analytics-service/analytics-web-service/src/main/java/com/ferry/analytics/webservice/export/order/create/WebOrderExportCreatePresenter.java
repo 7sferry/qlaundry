@@ -21,6 +21,7 @@ public class WebOrderExportCreatePresenter implements OrderExportCreatePresenter
 		OrderExport export = response.export();
 		responseEntity = ResponseEntity.status(HttpStatus.ACCEPTED)
 				.body(new OrderExportCreateRestResponse(export.exportId(), export.status().name(),
-						export.from().toString(), export.to().toString(), export.expiresAt().toEpochMilli()));
+						export.from().toString(), export.to().toString(), export.format().name(),
+						export.delimiter().name(), export.expiresAt().toEpochMilli()));
 	}
 }

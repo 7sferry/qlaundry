@@ -7,6 +7,6 @@ import com.ferry.analytics.domain.export.OrderExport;
  * on Desember 2026     *
  ************************/
 
-public interface OrderExportWorkbookWriter{
-	OrderExportWorkbook open(OrderExport export);
+public interface OrderExportFileWriter{
+	OrderExportFile open(OrderExport export);
 }

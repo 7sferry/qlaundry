@@ -52,8 +52,7 @@ import com.ferry.analytics.core.staff.StaffSummaryGateway;
 import com.ferry.analytics.core.staff.StaffSummaryUseCase;
 import com.ferry.analytics.core.tools.OrderExportNotifier;
 import com.ferry.analytics.core.tools.OrderExportStorage;
-import com.ferry.analytics.core.tools.OrderExportWorkbookWriter;
-import com.ferry.analytics.domain.export.OrderExport;
+import com.ferry.analytics.core.tools.OrderExportFileWriter;
 import com.ferry.analytics.gateway.common.ClickHouseAnalyticStore;
 import com.ferry.analytics.gateway.common.AnalyticStore;
 import com.ferry.analytics.gateway.customer.ClickHouseCustomerSummaryGateway;
@@ -67,7 +66,9 @@ import com.ferry.analytics.gateway.event.ClickHousePromotionEventGateway;
 import com.ferry.analytics.gateway.event.ClickHouseStaffEventGateway;
 import com.ferry.analytics.gateway.export.B2OrderExportStorage;
 import com.ferry.analytics.gateway.export.ClickHouseOrderExportRowGateway;
-import com.ferry.analytics.gateway.export.FastExcelOrderExportWorkbookWriter;
+import com.ferry.analytics.gateway.export.CsvOrderExportFileWriter;
+import com.ferry.analytics.gateway.export.FastExcelOrderExportFileWriter;
+import com.ferry.analytics.gateway.export.FormatOrderExportFileWriter;
 import com.ferry.analytics.gateway.export.OrderExportJobStore;
 import com.ferry.analytics.gateway.export.RedisOrderExportCreateGateway;
 import com.ferry.analytics.gateway.export.RedisOrderExportDownloadGateway;
@@ -307,8 +308,8 @@ public class AnalyticsWebConfig{
 	}
 
 	@Bean
-	OrderExportWorkbookWriter orderExportWorkbookWriter(){
-		return new FastExcelOrderExportWorkbookWriter();
+	OrderExportFileWriter orderExportFileWriter(){
+		return new FormatOrderExportFileWriter(new FastExcelOrderExportFileWriter(), new CsvOrderExportFileWriter());
 	}
 
 	@Bean
@@ -351,11 +352,11 @@ public class AnalyticsWebConfig{
 	@Bean
 	OrderExportGenerateUseCase orderExportGenerateUseCase(OrderExportGenerateGateway orderExportGenerateGateway,
 	                                                      OrderExportRowGateway orderExportRowGateway,
-	                                                      OrderExportWorkbookWriter orderExportWorkbookWriter,
+	                                                      OrderExportFileWriter orderExportFileWriter,
 	                                                      OrderExportStorage orderExportStorage,
 	                                                      OrderExportNotifier orderExportNotifier, Clock clock){
 		return new DefaultOrderExportGenerateUseCase(orderExportGenerateGateway, orderExportRowGateway,
-				orderExportWorkbookWriter, orderExportStorage, orderExportNotifier, clock, OrderExport.MAX_ROWS);
+				orderExportFileWriter, orderExportStorage, orderExportNotifier, clock);
 	}
 
 	@Bean

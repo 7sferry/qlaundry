@@ -9,7 +9,7 @@ import type {CreateOrderInput, Order, UpdateOrderStatusInput} from './Order';
 import type {LaundryService} from './Service';
 import type {MachineOption, MachineType} from './Machine';
 import type {StaffOption} from './OrderStaff';
-import type {OrderExportDownload, OrderExportRange, OrderExportTicket} from './OrderExport';
+import type {OrderExportDownload, OrderExportRequest, OrderExportTicket} from './OrderExport';
 
 export type OrderSortBy = 'id' | 'name';
 
@@ -59,7 +59,7 @@ export interface OrderRepository {
 
 	requestAttachmentUpload(contentType: string, contentLength: number): Promise<SignedUploadTicket>;
 
-	requestExport(range: OrderExportRange): Promise<OrderExportTicket>;
+	requestExport(request: OrderExportRequest): Promise<OrderExportTicket>;
 
 	getExportDownload(exportId: string): Promise<OrderExportDownload>;
 }

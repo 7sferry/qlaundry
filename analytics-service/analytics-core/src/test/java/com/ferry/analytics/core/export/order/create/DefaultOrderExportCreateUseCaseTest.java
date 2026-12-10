@@ -3,6 +3,8 @@ package com.ferry.analytics.core.export.order.create;
 import com.ferry.analytics.domain.common.exception.InvalidAnalyticStateException;
 import com.ferry.analytics.domain.common.exception.OrderExportConflictException;
 import com.ferry.analytics.domain.export.OrderExport;
+import com.ferry.analytics.domain.export.OrderExportDelimiter;
+import com.ferry.analytics.domain.export.OrderExportFormat;
 import com.ferry.analytics.domain.export.OrderExportStatus;
 import com.ferry.analytics.domain.staff.StaffRole;
 import com.ferry.analytics.domain.token.AnalyticsAuthPrincipal;
@@ -69,7 +71,7 @@ class DefaultOrderExportCreateUseCaseTest{
 				.build();
 
 		thenSoftly(softly -> softly.thenThrownBy(() -> useCase.execute(
-						new OrderExportCreateRequest(null, LocalDate.of(2026, 12, 7)), principal, presenter))
+						new OrderExportCreateRequest(null, LocalDate.of(2026, 12, 7), null, null), principal, presenter))
 				.isInstanceOf(ConstraintViolationException.class));
 
 		then(gateway).shouldHaveNoInteractions();
@@ -86,7 +88,7 @@ class DefaultOrderExportCreateUseCaseTest{
 		willReturn(EXPORT_ID).given(idGenerator).generateId();
 
 		thenSoftly(softly -> softly.thenThrownBy(() -> useCase.execute(
-						new OrderExportCreateRequest(LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 1)), principal,
+						new OrderExportCreateRequest(LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 1), null, null), principal,
 						presenter))
 				.isInstanceOf(InvalidAnalyticStateException.class)
 				.hasMessage("The export start date must not be after its end date"));
@@ -104,7 +106,7 @@ class DefaultOrderExportCreateUseCaseTest{
 		willReturn(EXPORT_ID).given(idGenerator).generateId();
 
 		thenSoftly(softly -> softly.thenThrownBy(() -> useCase.execute(
-						new OrderExportCreateRequest(LocalDate.of(2025, 12, 1), LocalDate.of(2026, 12, 2)), principal,
+						new OrderExportCreateRequest(LocalDate.of(2025, 12, 1), LocalDate.of(2026, 12, 2), null, null), principal,
 						presenter))
 				.isInstanceOf(InvalidAnalyticStateException.class)
 				.hasMessage("An order export can cover at most 366 days"));
@@ -122,7 +124,7 @@ class DefaultOrderExportCreateUseCaseTest{
 		willReturn(EXPORT_ID).given(idGenerator).generateId();
 		willReturn(true).given(gateway).reserve(any(OrderExport.class));
 
-		useCase.execute(new OrderExportCreateRequest(LocalDate.of(2025, 12, 2), LocalDate.of(2026, 12, 2)), principal,
+		useCase.execute(new OrderExportCreateRequest(LocalDate.of(2025, 12, 2), LocalDate.of(2026, 12, 2), null, null), principal,
 				presenter);
 
 		then(gateway).should().enqueue(exportCaptor.capture());
@@ -143,7 +145,7 @@ class DefaultOrderExportCreateUseCaseTest{
 		willReturn(false).given(gateway).reserve(any(OrderExport.class));
 
 		thenSoftly(softly -> softly.thenThrownBy(() -> useCase.execute(
-						new OrderExportCreateRequest(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7)), principal,
+						new OrderExportCreateRequest(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7), null, null), principal,
 						presenter))
 				.isInstanceOf(OrderExportConflictException.class)
 				.hasMessage("You already have an order export running. You will be notified when it is done."));
@@ -165,7 +167,7 @@ class DefaultOrderExportCreateUseCaseTest{
 		willReturn(EXPORT_ID).given(idGenerator).generateId();
 		willReturn(true).given(gateway).reserve(any(OrderExport.class));
 
-		useCase.execute(new OrderExportCreateRequest(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7)),
+		useCase.execute(new OrderExportCreateRequest(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7), null, null),
 				principal, presenter);
 
 		then(gateway).should().save(exportCaptor.capture());
@@ -179,11 +181,37 @@ class DefaultOrderExportCreateUseCaseTest{
 			softly.then(saved.staffName()).isEqualTo("Yusuf Hakim");
 			softly.then(saved.status()).isEqualTo(OrderExportStatus.PENDING);
 			softly.then(saved.attempts()).isZero();
+			softly.then(saved.format()).isEqualTo(OrderExportFormat.XLSX);
+			softly.then(saved.delimiter()).isEqualTo(OrderExportDelimiter.COMMA);
 			softly.then(saved.fromInstant()).isEqualTo(Instant.parse("2026-11-30T17:00:00Z"));
 			softly.then(saved.toExclusiveInstant()).isEqualTo(Instant.parse("2026-12-07T17:00:00Z"));
 			softly.then(saved.requestedAt()).isEqualTo(NOW);
 			softly.then(saved.expiresAt()).isEqualTo(Instant.parse("2026-12-08T03:15:00Z"));
 			softly.then(responseCaptor.getValue().export()).isEqualTo(saved);
+		});
+	}
+
+	@Test
+	void givenACsvRequestSeparatedByTabs_thenQueuesATabSeparatedCsvExport(){
+		AnalyticsAuthPrincipal principal = AnalyticsAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.fullName("Yusuf Hakim")
+				.tenantId(TENANT_ID)
+				.timeZone(JAKARTA)
+				.role(StaffRole.STAFF)
+				.build();
+		willReturn(EXPORT_ID).given(idGenerator).generateId();
+		willReturn(true).given(gateway).reserve(any(OrderExport.class));
+
+		useCase.execute(new OrderExportCreateRequest(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7),
+				OrderExportFormat.CSV, OrderExportDelimiter.TAB), principal, presenter);
+
+		then(gateway).should().enqueue(exportCaptor.capture());
+		thenSoftly(softly -> {
+			softly.then(exportCaptor.getValue().format()).isEqualTo(OrderExportFormat.CSV);
+			softly.then(exportCaptor.getValue().delimiter()).isEqualTo(OrderExportDelimiter.TAB);
+			softly.then(exportCaptor.getValue().objectKey()).isEqualTo("report/" + TENANT_ID + '/' + EXPORT_ID + ".csv");
+			softly.then(exportCaptor.getValue().fileName()).isEqualTo("orders-2026-12-01-to-2026-12-07.csv");
 		});
 	}
 
@@ -199,7 +227,7 @@ class DefaultOrderExportCreateUseCaseTest{
 		willThrow(new IllegalStateException("redis down")).given(gateway).enqueue(any(OrderExport.class));
 
 		thenSoftly(softly -> softly.thenThrownBy(() -> useCase.execute(
-						new OrderExportCreateRequest(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7)), principal,
+						new OrderExportCreateRequest(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7), null, null), principal,
 						presenter))
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessage("redis down"));

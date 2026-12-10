@@ -23,20 +23,19 @@ public record OrderExport(
 	String staffName,
 	LocalDate from,
 	LocalDate to,
+	OrderExportFormat format,
+	OrderExportDelimiter delimiter,
 	ZoneId timeZone,
 	OrderExportStatus status,
 	int attempts,
 	long rowCount,
-	boolean truncated,
 	Instant requestedAt,
 	Instant finishedAt,
 	Instant expiresAt){
 	public static final Duration LIFETIME = Duration.ofDays(1);
-	public static final int MAX_ROWS = 1_048_575;
 	public static final int MAX_ATTEMPTS = 3;
 	public static final int MAX_RANGE_DAYS = 366;
 	public static final String FOLDER = "report/";
-	public static final String EXTENSION = ".xlsx";
 
 	public OrderExport{
 		requireText(exportId, "Export id");
@@ -60,22 +59,24 @@ public record OrderExport(
 		if(attempts < 0 || rowCount < 0){
 			throw new InvalidAnalyticStateException("Export counters must not be negative");
 		}
+		format = format == null ? OrderExportFormat.XLSX : format;
+		delimiter = delimiter == null ? OrderExportDelimiter.COMMA : delimiter;
 		timeZone = timeZone == null ? ZoneOffset.UTC : timeZone;
 	}
 
 	public static OrderExport request(String exportId, String tenantId, String staffId, String staffName,
-	                                  LocalDate from, LocalDate to, ZoneId timeZone, Instant now){
-		return new OrderExport(exportId, tenantId, staffId, staffName, from, to, timeZone, OrderExportStatus.PENDING,
-				0, 0, false, now, null, now.plus(LIFETIME));
+	                                  LocalDate from, LocalDate to, OrderExportFormat format,
+	                                  OrderExportDelimiter delimiter, ZoneId timeZone, Instant now){
+		return new OrderExport(exportId, tenantId, staffId, staffName, from, to, format, delimiter, timeZone,
+				OrderExportStatus.PENDING, 0, 0, now, null, now.plus(LIFETIME));
 	}
 
 	public OrderExport start(){
 		return toBuilder().status(OrderExportStatus.RUNNING).attempts(attempts + 1).build();
 	}
 
-	public OrderExport ready(long rowCount, boolean truncated, Instant now){
-		return toBuilder().status(OrderExportStatus.READY).rowCount(rowCount).truncated(truncated).finishedAt(now)
-				.build();
+	public OrderExport ready(long rowCount, Instant now){
+		return toBuilder().status(OrderExportStatus.READY).rowCount(rowCount).finishedAt(now).build();
 	}
 
 	public OrderExport fail(Instant now){
@@ -107,11 +108,11 @@ public record OrderExport(
 	}
 
 	public String objectKey(){
-		return FOLDER + tenantId + '/' + exportId + EXTENSION;
+		return FOLDER + tenantId + '/' + exportId + format.getExtension();
 	}
 
 	public String fileName(){
-		return "orders-" + from + "-to-" + to + EXTENSION;
+		return "orders-" + from + "-to-" + to + format.getExtension();
 	}
 
 	public String label(){

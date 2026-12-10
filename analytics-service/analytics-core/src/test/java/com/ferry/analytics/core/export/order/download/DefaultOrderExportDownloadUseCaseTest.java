@@ -4,7 +4,9 @@ import com.ferry.analytics.core.tools.OrderExportStorage;
 import com.ferry.analytics.domain.common.exception.OrderExportConflictException;
 import com.ferry.analytics.domain.common.exception.OrderExportNotFoundException;
 import com.ferry.analytics.domain.export.OrderExport;
+import com.ferry.analytics.domain.export.OrderExportDelimiter;
 import com.ferry.analytics.domain.export.OrderExportDownload;
+import com.ferry.analytics.domain.export.OrderExportFormat;
 import com.ferry.analytics.domain.staff.StaffRole;
 import com.ferry.analytics.domain.token.AnalyticsAuthPrincipal;
 import jakarta.validation.ConstraintViolationException;
@@ -98,9 +100,10 @@ class DefaultOrderExportDownloadUseCaseTest{
 				.role(StaffRole.SUPER_STAFF)
 				.build();
 		OrderExport ready = OrderExport.request(EXPORT_ID, TENANT_ID, STAFF_ID, "Dewi Anggraini",
-						LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15), MAKASSAR, REQUESTED_AT)
+						LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15), OrderExportFormat.XLSX,
+						OrderExportDelimiter.COMMA, MAKASSAR, REQUESTED_AT)
 				.start()
-				.ready(340, false, REQUESTED_AT.plusSeconds(9));
+				.ready(340, REQUESTED_AT.plusSeconds(9));
 		willReturn(Optional.of(ready)).given(gateway).find(EXPORT_ID);
 
 		thenSoftly(softly -> softly.thenThrownBy(() ->
@@ -119,9 +122,10 @@ class DefaultOrderExportDownloadUseCaseTest{
 				.build();
 		Instant yesterday = REQUESTED_AT.minusSeconds(86_400);
 		OrderExport stale = OrderExport.request(EXPORT_ID, TENANT_ID, STAFF_ID, "Dewi Anggraini",
-						LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15), MAKASSAR, yesterday)
+						LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15), OrderExportFormat.XLSX,
+						OrderExportDelimiter.COMMA, MAKASSAR, yesterday)
 				.start()
-				.ready(340, false, yesterday.plusSeconds(9));
+				.ready(340, yesterday.plusSeconds(9));
 		willReturn(Optional.of(stale)).given(gateway).find(EXPORT_ID);
 
 		thenSoftly(softly -> softly.thenThrownBy(() ->
@@ -139,7 +143,8 @@ class DefaultOrderExportDownloadUseCaseTest{
 				.role(StaffRole.STAFF)
 				.build();
 		OrderExport failed = OrderExport.request(EXPORT_ID, TENANT_ID, STAFF_ID, "Dewi Anggraini",
-						LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15), MAKASSAR, REQUESTED_AT)
+						LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15), OrderExportFormat.XLSX,
+						OrderExportDelimiter.COMMA, MAKASSAR, REQUESTED_AT)
 				.start()
 				.fail(REQUESTED_AT.plusSeconds(4));
 		willReturn(Optional.of(failed)).given(gateway).find(EXPORT_ID);
@@ -160,7 +165,8 @@ class DefaultOrderExportDownloadUseCaseTest{
 				.role(StaffRole.STAFF)
 				.build();
 		OrderExport running = OrderExport.request(EXPORT_ID, TENANT_ID, STAFF_ID, "Dewi Anggraini",
-						LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15), MAKASSAR, REQUESTED_AT)
+						LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15), OrderExportFormat.XLSX,
+						OrderExportDelimiter.COMMA, MAKASSAR, REQUESTED_AT)
 				.start();
 		willReturn(Optional.of(running)).given(gateway).find(EXPORT_ID);
 
@@ -180,14 +186,16 @@ class DefaultOrderExportDownloadUseCaseTest{
 				.role(StaffRole.STAFF)
 				.build();
 		OrderExport ready = OrderExport.request(EXPORT_ID, TENANT_ID, STAFF_ID, "Dewi Anggraini",
-						LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15), MAKASSAR, REQUESTED_AT)
+						LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15), OrderExportFormat.XLSX,
+						OrderExportDelimiter.COMMA, MAKASSAR, REQUESTED_AT)
 				.start()
-				.ready(340, true, REQUESTED_AT.plusSeconds(9));
+				.ready(340, REQUESTED_AT.plusSeconds(9));
 		OrderExportDownload download = new OrderExportDownload("https://b2.example/report.xlsx?sig=abc",
 				NOW.plusSeconds(600));
 		willReturn(Optional.of(ready)).given(gateway).find(EXPORT_ID);
 		willReturn(download).given(storage).presignDownload("report/" + TENANT_ID + '/' + EXPORT_ID + ".xlsx",
-				"orders-2026-10-01-to-2026-10-15.xlsx");
+				"orders-2026-10-01-to-2026-10-15.xlsx",
+				"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
 		useCase.execute(new OrderExportDownloadRequest(EXPORT_ID), principal, presenter);
 
@@ -195,7 +203,33 @@ class DefaultOrderExportDownloadUseCaseTest{
 		thenSoftly(softly -> {
 			softly.then(responseCaptor.getValue().download()).isEqualTo(download);
 			softly.then(responseCaptor.getValue().export().rowCount()).isEqualTo(340);
-			softly.then(responseCaptor.getValue().export().truncated()).isTrue();
+		});
+	}
+
+	@Test
+	void givenItsOwnReadyCsvExport_thenPresentsASignedCsvDownload(){
+		AnalyticsAuthPrincipal principal = AnalyticsAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.role(StaffRole.STAFF)
+				.build();
+		OrderExport ready = OrderExport.request(EXPORT_ID, TENANT_ID, STAFF_ID, "Dewi Anggraini",
+						LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), OrderExportFormat.CSV,
+						OrderExportDelimiter.TAB, MAKASSAR, REQUESTED_AT)
+				.start()
+				.ready(1_204, REQUESTED_AT.plusSeconds(15));
+		OrderExportDownload download = new OrderExportDownload("https://b2.example/report.csv?sig=xyz",
+				NOW.plusSeconds(600));
+		willReturn(Optional.of(ready)).given(gateway).find(EXPORT_ID);
+		willReturn(download).given(storage).presignDownload("report/" + TENANT_ID + '/' + EXPORT_ID + ".csv",
+				"orders-2026-09-01-to-2026-09-30.csv", "text/csv; charset=UTF-8");
+
+		useCase.execute(new OrderExportDownloadRequest(EXPORT_ID), principal, presenter);
+
+		then(presenter).should().present(responseCaptor.capture());
+		thenSoftly(softly -> {
+			softly.then(responseCaptor.getValue().download()).isEqualTo(download);
+			softly.then(responseCaptor.getValue().export().rowCount()).isEqualTo(1_204);
 		});
 	}
 }
