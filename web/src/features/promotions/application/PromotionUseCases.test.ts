@@ -31,6 +31,13 @@ function makeRepo(): { repo: PromotionRepository; fns: Record<string, ReturnType
 			{code: mockPromotion.code, applied: true, message: 'Promotion applied', discountAmount: 25000},
 		]),
 		getPromotionStats: vi.fn().mockResolvedValue(mockStats),
+		requestExport: vi.fn().mockResolvedValue({exportId: 'pexp_q4', expiresAt: '2026-12-11T02:00:00.000Z'}),
+		getExportDownload: vi.fn().mockResolvedValue({
+			url: 'https://b2.example/report/pexp_q4.csv?sig=z',
+			fileName: 'promotions-2026-10-01-to-2026-12-31.csv',
+			rowCount: 9,
+			expiresAt: '2026-12-10T02:10:00.000Z',
+		}),
 	};
 	return {repo: fns as unknown as PromotionRepository, fns};
 }
@@ -176,5 +183,61 @@ describe('promotionUseCases', () => {
 		expect(result).toEqual([
 			{code: mockPromotion.code, applied: true, message: 'Promotion applied', discountAmount: 25000},
 		]);
+	});
+
+	it('requestExport sends the range when it is valid', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = promotionUseCases(repo);
+
+		const ticket = await useCases.requestExport({from: '2026-10-01', to: '2026-12-31', format: 'xlsx', delimiter: 'comma'});
+
+		expect(fns.requestExport).toHaveBeenCalledWith({from: '2026-10-01', to: '2026-12-31', format: 'xlsx', delimiter: 'comma'});
+		expect(ticket.exportId).toBe('pexp_q4');
+	});
+
+	it('requestExport passes the CSV format and tab separator through', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = promotionUseCases(repo);
+
+		await useCases.requestExport({from: '2026-08-01', to: '2026-08-31', format: 'csv', delimiter: 'tab'});
+
+		expect(fns.requestExport).toHaveBeenCalledWith({from: '2026-08-01', to: '2026-08-31', format: 'csv', delimiter: 'tab'});
+	});
+
+	it('requestExport refuses a missing date', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = promotionUseCases(repo);
+
+		await expect(useCases.requestExport({from: '2026-10-01', to: '', format: 'xlsx', delimiter: 'comma'}))
+			.rejects.toThrow('Choose both a start and an end date.');
+		expect(fns.requestExport).not.toHaveBeenCalled();
+	});
+
+	it('requestExport refuses a range that ends before it starts', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = promotionUseCases(repo);
+
+		await expect(useCases.requestExport({from: '2026-12-31', to: '2026-10-01', format: 'xlsx', delimiter: 'comma'}))
+			.rejects.toThrow('The start date must not be after the end date.');
+		expect(fns.requestExport).not.toHaveBeenCalled();
+	});
+
+	it('requestExport refuses a range longer than 366 days', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = promotionUseCases(repo);
+
+		await expect(useCases.requestExport({from: '2025-01-01', to: '2026-01-02', format: 'xlsx', delimiter: 'comma'}))
+			.rejects.toThrow('An export can cover at most 366 days.');
+		expect(fns.requestExport).not.toHaveBeenCalled();
+	});
+
+	it('getExportDownload asks the repository for a signed link', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = promotionUseCases(repo);
+
+		const download = await useCases.getExportDownload('pexp_q4');
+
+		expect(fns.getExportDownload).toHaveBeenCalledWith('pexp_q4');
+		expect(download.fileName).toBe('promotions-2026-10-01-to-2026-12-31.csv');
 	});
 });

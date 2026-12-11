@@ -32,6 +32,9 @@ GET  /analytics/service           → {totalServices, activeServices, popularSer
 POST /analytics/export/order           {from, to (yyyy-MM-dd), format?: XLSX|CSV, delimiter?: COMMA|TAB}
      → 202 {exportId, status, from, to, format, delimiter, expiresAt}
 GET  /analytics/export/order/download  ?exportId= → {url, expiresAt, fileName, rowCount}
+POST /analytics/export/promotion           {from, to (yyyy-MM-dd), format?: XLSX|CSV, delimiter?: COMMA|TAB}
+     → 202 {exportId, status, from, to, format, delimiter, expiresAt}
+GET  /analytics/export/promotion/download  ?exportId= → {url, expiresAt, fileName, rowCount}
 ```
 
 - **"This month"** means from the 1st, 00:00 in the tenant's time zone, until now. Counts like total staff, customers, services and promotions are tenant-wide totals as of now; "new", spend and redemption numbers cover this month.
@@ -72,6 +75,21 @@ GET  /analytics/export/order/download  ?exportId= → {url, expiresAt, fileName,
 | `app.analytics.export.order.reclaim.min-idle` / `max-deliveries` | `15m` / `5` |
 | `app.notification.stream.staff.key` | `notification:staff:` (must match notification-service) |
 | `app.storage.b2.*` | same bucket and `APP_STORAGE_B2_*` variables as user- and order-service; `download-ttl` `10m` |
+
+## Promotion export
+
+"Export" on the promotions page works like the order export (same range limit, formats, CSV rules, background job, 1-day lifetime, one running export per staff member, retries) with its own Redis stream, job keys and notification types.
+
+- **Rows**: one per promotion (soft-deleted ones left out) whose period overlaps the range, plus any promotion outside it that still has redemptions in it. Ordered by start, then code.
+- **Columns**: code, name, type, active, combinable (`Yes`/`No`), usage limit (empty = unlimited), starts at, ends at, redemptions, discount given, order revenue. The last three count only non-cancelled, non-deleted orders created in the range (tenant time zone): redemptions = how many of them used the code, discount given = the sum of that code's discount on them, order revenue = the sum of their totals. An order that stacked two codes counts its total under both.
+- **Name**: `promotions-<from>-to-<to>.xlsx|.csv`, uploaded to `report/<tenantId>/<exportId>…` like the order export. The xlsx is a single `Promotions` sheet.
+- **Notification**: `notification:staff:PROMOTION_EXPORT_READY` / `PROMOTION_EXPORT_FAILED`.
+
+| Property | Default |
+|---|---|
+| `app.analytics.export.promotion.stream-key` / `job-key` / `active-key` | `analytics:export:promotion` / `…:job:` / `…:active:` |
+| `app.analytics.export.promotion.active-ttl` | `1h` |
+| `app.analytics.export.promotion.reclaim.min-idle` / `max-deliveries` | `15m` / `5` |
 
 ## How data arrives
 

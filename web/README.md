@@ -29,13 +29,13 @@ Aplikasi web QLaundry untuk mengelola order, pelanggan, layanan, promo, staf, da
 | `/customers` | Customer book with order count, total spend and last order |
 | `/services` | Laundry service price list (editing is super-staff only) |
 | `/machines` | Washers, dryers and irons, with which order each one is busy on (editing is super-staff only, no delete) |
-| `/promotions` | Promo codes: create, edit, pause/resume (super-staff only) |
+| `/promotions` | Promo codes: create, edit, pause/resume (super-staff only); "Export" (any staff) builds a per-promotion summary for a date range as Excel or CSV |
 | `/staff` | Staff accounts and roles |
 | `/reports` | Revenue trend by week/month/quarter/year and per-service breakdown |
 | `/settings` | Your own account and profile photo |
 | `/tenant-settings` | Business name, description, time zone and logo (super-staff only) |
 
-On every signed-in page, the topbar bell shows unread staff notifications ("X assigned you to order …"), and new ones pop up bottom-left for a few seconds. Both come live over Server-Sent Events, and clicking one opens the order on `/orders/history`. When an order export (Excel or CSV) finishes you get "Your order export for … is ready to download" (click it to download; the file is available for 1 day) or a "failed" notice. A tab that stays in the background for a minute closes its stream and reopens it, catching up on anything missed, when you come back to it.
+On every signed-in page, the topbar bell shows unread staff notifications ("X assigned you to order …"), and new ones pop up bottom-left for a few seconds. Both come live over Server-Sent Events, and clicking one opens the order on `/orders/history`. When an order export (Excel or CSV) finishes you get "Your order export for … is ready to download" (click it to download; the file is available for 1 day) or a "failed" notice; a promotion export says "Your promotion export for … is ready to download" the same way (a failed one opens `/promotions`). A tab that stays in the background for a minute closes its stream and reopens it, catching up on anything missed, when you come back to it.
 
 The sidebar shows the tenant logo top-left and your profile photo bottom-left, falling back to the QLaundry icon and your initials. Photos are cropped and converted to a 256×256 WebP in the browser, then uploaded straight to the storage bucket through a signed link. Choosing or removing a photo only changes the preview; nothing is uploaded or deleted until you click **Save changes**, and **Cancel** discards it.
 

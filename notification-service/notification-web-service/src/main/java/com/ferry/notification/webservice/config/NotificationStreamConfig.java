@@ -5,6 +5,7 @@ import com.ferry.notification.core.email.passwordchanged.PasswordChangedEmailUse
 import com.ferry.notification.core.email.tenantregistration.TenantRegistrationEmailUseCase;
 import com.ferry.notification.core.staffnotification.assigned.StaffAssignedNotificationUseCase;
 import com.ferry.notification.core.staffnotification.exportfinished.OrderExportNotificationUseCase;
+import com.ferry.notification.core.staffnotification.promotionexportfinished.PromotionExportNotificationUseCase;
 import com.ferry.notification.domain.staffnotification.StaffNotificationType;
 import com.ferry.notification.domain.EmailType;
 import com.ferry.notification.webservice.email.forgottenpassword.ForgottenPasswordEmailStreamListener;
@@ -13,6 +14,7 @@ import com.ferry.notification.webservice.email.streamtrim.EmailStreamTrimSchedul
 import com.ferry.notification.webservice.email.tenantregistration.TenantRegistrationEmailStreamListener;
 import com.ferry.notification.webservice.staffnotification.assigned.StaffAssignedNotificationStreamListener;
 import com.ferry.notification.webservice.staffnotification.exportfinished.OrderExportNotificationStreamListener;
+import com.ferry.notification.webservice.staffnotification.promotionexportfinished.PromotionExportNotificationStreamListener;
 import com.ferry.notification.webservice.staffnotification.stream.StaffNotificationPushSubscriber;
 import com.ferry.notification.webservice.staffnotification.stream.StaffNotificationSseHub;
 import com.ferry.utils.json.JsonManager;
@@ -142,6 +144,28 @@ public class NotificationStreamConfig{
 				streamKeyPrefix + StaffNotificationType.ORDER_EXPORT_FAILED.name(), group);
 	}
 
+	@Bean
+	PromotionExportNotificationStreamListener promotionExportReadyNotificationStreamListener(PromotionExportNotificationUseCase promotionExportNotificationUseCase,
+	                                                                                         JsonManager jsonManager,
+	                                                                                         StringRedisTemplate stringRedisTemplate,
+	                                                                                         @Value("${app.notification.stream.staff.key}") String streamKeyPrefix,
+	                                                                                         @Value("${app.notification.stream.staff.group}") String group){
+		return new PromotionExportNotificationStreamListener(promotionExportNotificationUseCase, jsonManager,
+				stringRedisTemplate, StaffNotificationType.PROMOTION_EXPORT_READY,
+				streamKeyPrefix + StaffNotificationType.PROMOTION_EXPORT_READY.name(), group);
+	}
+
+	@Bean
+	PromotionExportNotificationStreamListener promotionExportFailedNotificationStreamListener(PromotionExportNotificationUseCase promotionExportNotificationUseCase,
+	                                                                                          JsonManager jsonManager,
+	                                                                                          StringRedisTemplate stringRedisTemplate,
+	                                                                                          @Value("${app.notification.stream.staff.key}") String streamKeyPrefix,
+	                                                                                          @Value("${app.notification.stream.staff.group}") String group){
+		return new PromotionExportNotificationStreamListener(promotionExportNotificationUseCase, jsonManager,
+				stringRedisTemplate, StaffNotificationType.PROMOTION_EXPORT_FAILED,
+				streamKeyPrefix + StaffNotificationType.PROMOTION_EXPORT_FAILED.name(), group);
+	}
+
 	@Bean(destroyMethod = "stop")
 	StreamMessageListenerContainer<String, MapRecord<String, String, String>> staffNotificationListenerContainer(
 			RedisConnectionFactory redisConnectionFactory, StringRedisTemplate stringRedisTemplate,
@@ -150,12 +174,18 @@ public class NotificationStreamConfig{
 			OrderExportNotificationStreamListener orderExportReadyNotificationStreamListener,
 			@Qualifier("orderExportFailedNotificationStreamListener")
 			OrderExportNotificationStreamListener orderExportFailedNotificationStreamListener,
+			@Qualifier("promotionExportReadyNotificationStreamListener")
+			PromotionExportNotificationStreamListener promotionExportReadyNotificationStreamListener,
+			@Qualifier("promotionExportFailedNotificationStreamListener")
+			PromotionExportNotificationStreamListener promotionExportFailedNotificationStreamListener,
 			@Value("${app.notification.stream.staff.key}") String streamKeyPrefix,
 			@Value("${app.notification.stream.staff.group}") String group,
 			@Value("${app.notification.stream.staff.consumer}") String consumer){
 		List<String> streamKeys = List.of(streamKeyPrefix + StaffNotificationType.ORDER_STAFF_ASSIGNED.name(),
 				streamKeyPrefix + StaffNotificationType.ORDER_EXPORT_READY.name(),
-				streamKeyPrefix + StaffNotificationType.ORDER_EXPORT_FAILED.name());
+				streamKeyPrefix + StaffNotificationType.ORDER_EXPORT_FAILED.name(),
+				streamKeyPrefix + StaffNotificationType.PROMOTION_EXPORT_READY.name(),
+				streamKeyPrefix + StaffNotificationType.PROMOTION_EXPORT_FAILED.name());
 		StreamMessageListenerContainerOptions<String, MapRecord<String, String, String>> options =
 				StreamMessageListenerContainerOptions.builder()
 						.pollTimeout(Duration.ofSeconds(1))
@@ -169,6 +199,10 @@ public class NotificationStreamConfig{
 				group, consumer, orderExportReadyNotificationStreamListener);
 		subscribe(container, stringRedisTemplate, streamKeyPrefix + StaffNotificationType.ORDER_EXPORT_FAILED.name(),
 				group, consumer, orderExportFailedNotificationStreamListener);
+		subscribe(container, stringRedisTemplate, streamKeyPrefix + StaffNotificationType.PROMOTION_EXPORT_READY.name(),
+				group, consumer, promotionExportReadyNotificationStreamListener);
+		subscribe(container, stringRedisTemplate, streamKeyPrefix + StaffNotificationType.PROMOTION_EXPORT_FAILED.name(),
+				group, consumer, promotionExportFailedNotificationStreamListener);
 		container.start();
 		return container;
 	}

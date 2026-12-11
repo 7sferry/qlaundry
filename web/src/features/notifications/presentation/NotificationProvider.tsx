@@ -8,6 +8,7 @@ import {useNavigate} from 'react-router-dom';
 import {useToast} from '@/core/ui';
 import {HttpError} from '@/core/http/HttpError';
 import {useOrderExport} from '@/features/orders/presentation/useOrders';
+import {usePromotionExport} from '@/features/promotions/presentation/usePromotionList';
 import {NOTIFICATION_PAGE_SIZE, type StaffNotification} from '../domain/Notification';
 import {notificationUseCases} from '../application/NotificationUseCases';
 import {notificationRepository} from '../infrastructure/NotificationRepositoryImpl';
@@ -50,6 +51,7 @@ const NotificationProvider: FC<{ children: ReactNode }> = ({children}) => {
 	const navigate = useNavigate();
 	const toast = useToast();
 	const {downloadExport} = useOrderExport();
+	const {downloadExport: downloadPromotionExport} = usePromotionExport();
 	const [notifications, setNotifications] = useState<StaffNotification[]>([]);
 	const [nextCursor, setNextCursor] = useState<string | null>(null);
 	const [unreadCount, setUnreadCount] = useState(0);
@@ -157,9 +159,14 @@ const NotificationProvider: FC<{ children: ReactNode }> = ({children}) => {
 			navigate('/orders/history');
 			return;
 		}
-		downloadExport(notification.referenceId)
+		if (notification.type === 'promotion_export_failed') {
+			navigate('/promotions');
+			return;
+		}
+		const download = notification.type === 'promotion_export_ready' ? downloadPromotionExport : downloadExport;
+		download(notification.referenceId)
 				.catch((err) => toast.error(err instanceof Error ? err.message : 'Failed to download the export.'));
-	}, [downloadExport, navigate, toast]);
+	}, [downloadExport, downloadPromotionExport, navigate, toast]);
 
 	const openNotification = useCallback((notification: StaffNotification) => {
 		dismissBubble(notification.id);

@@ -20,6 +20,8 @@ public enum StaffNotificationType{
 	ORDER_STAFF_ASSIGNED((short) 1),
 	ORDER_EXPORT_READY((short) 2),
 	ORDER_EXPORT_FAILED((short) 3),
+	PROMOTION_EXPORT_READY((short) 4),
+	PROMOTION_EXPORT_FAILED((short) 5),
 	;
 
 	private static final Map<Short, StaffNotificationType> TYPE_MAP = Map.copyOf(Stream.of(StaffNotificationType.values())

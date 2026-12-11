@@ -18,6 +18,9 @@ import com.ferry.notification.core.staffnotification.exportfinished.DefaultOrder
 import com.ferry.notification.core.staffnotification.exportfinished.OrderExportNotificationGateway;
 import com.ferry.notification.core.staffnotification.exportfinished.OrderExportNotificationUseCase;
 import com.ferry.notification.core.staffnotification.list.DefaultStaffNotificationListUseCase;
+import com.ferry.notification.core.staffnotification.promotionexportfinished.DefaultPromotionExportNotificationUseCase;
+import com.ferry.notification.core.staffnotification.promotionexportfinished.PromotionExportNotificationGateway;
+import com.ferry.notification.core.staffnotification.promotionexportfinished.PromotionExportNotificationUseCase;
 import com.ferry.notification.core.staffnotification.list.StaffNotificationListGateway;
 import com.ferry.notification.core.staffnotification.list.StaffNotificationListUseCase;
 import com.ferry.notification.core.staffnotification.push.StaffNotificationPushGateway;
@@ -38,6 +41,7 @@ import com.ferry.notification.gateway.email.ThymeleafTenantRegistrationEmailComp
 import com.ferry.notification.gateway.email.entity.EmailNotificationJpa;
 import com.ferry.notification.gateway.email.repository.EmailNotificationJpaRepository;
 import com.ferry.notification.gateway.staffnotification.JpaOrderExportNotificationGateway;
+import com.ferry.notification.gateway.staffnotification.JpaPromotionExportNotificationGateway;
 import com.ferry.notification.gateway.staffnotification.JpaStaffAssignedNotificationGateway;
 import com.ferry.notification.gateway.staffnotification.JpaStaffNotificationListGateway;
 import com.ferry.notification.gateway.staffnotification.JpaStaffNotificationReadAllGateway;
@@ -206,6 +210,19 @@ public class NotificationWebConfig{
 	OrderExportNotificationUseCase orderExportNotificationUseCase(OrderExportNotificationGateway orderExportNotificationGateway,
 	                                                              StaffNotificationPushGateway staffNotificationPushGateway){
 		return new DefaultOrderExportNotificationUseCase(orderExportNotificationGateway, staffNotificationPushGateway);
+	}
+
+	@Bean
+	PromotionExportNotificationGateway promotionExportNotificationGateway(StaffNotificationJpaRepository staffNotificationJpaRepository,
+	                                                                      IdGenerator idGenerator){
+		return new JpaPromotionExportNotificationGateway(staffNotificationJpaRepository, idGenerator);
+	}
+
+	@Bean
+	PromotionExportNotificationUseCase promotionExportNotificationUseCase(PromotionExportNotificationGateway promotionExportNotificationGateway,
+	                                                                      StaffNotificationPushGateway staffNotificationPushGateway){
+		return new DefaultPromotionExportNotificationUseCase(promotionExportNotificationGateway,
+				staffNotificationPushGateway);
 	}
 
 	@Bean

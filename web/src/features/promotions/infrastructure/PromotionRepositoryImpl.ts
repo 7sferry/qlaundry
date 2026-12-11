@@ -14,6 +14,7 @@ import type {
 	PromotionType,
 	UpdatePromotionInput,
 } from '../domain/Promotion';
+import type {PromotionExportDownload, PromotionExportRequest, PromotionExportTicket} from '../domain/PromotionExport';
 import {PROMOTION_ENDPOINTS} from './promotionEndpoints';
 
 interface PromotionApiItem {
@@ -33,6 +34,21 @@ interface PromotionApiItem {
 	startAt: number | null;
 	endAt: number | null;
 	active: boolean;
+}
+
+interface PromotionExportApiResponse {
+	exportId: string;
+	status: string;
+	from: string;
+	to: string;
+	expiresAt: number;
+}
+
+interface PromotionExportDownloadApiResponse {
+	url: string;
+	expiresAt: number;
+	fileName: string;
+	rowCount: number;
 }
 
 interface PromotionListApiResponse {
@@ -185,6 +201,27 @@ export class PromotionRepositoryImpl implements PromotionRepository {
 
 	async getPromotionStats(): Promise<PromotionStats> {
 		return httpClient.get<PromotionStats>(PROMOTION_ENDPOINTS.stats);
+	}
+
+	async requestExport(request: PromotionExportRequest): Promise<PromotionExportTicket> {
+		const res = await httpClient.post<PromotionExportApiResponse>(PROMOTION_ENDPOINTS.export, {
+			from: request.from,
+			to: request.to,
+			format: request.format.toUpperCase(),
+			delimiter: request.delimiter.toUpperCase(),
+		});
+		return {exportId: res.exportId, expiresAt: new Date(res.expiresAt).toISOString()};
+	}
+
+	async getExportDownload(exportId: string): Promise<PromotionExportDownload> {
+		const res = await httpClient.get<PromotionExportDownloadApiResponse>(
+				`${PROMOTION_ENDPOINTS.exportDownload}?exportId=${encodeURIComponent(exportId)}`);
+		return {
+			url: res.url,
+			fileName: res.fileName,
+			rowCount: res.rowCount,
+			expiresAt: new Date(res.expiresAt).toISOString(),
+		};
 	}
 }
 

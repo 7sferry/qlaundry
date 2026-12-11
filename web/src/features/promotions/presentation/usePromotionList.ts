@@ -8,6 +8,7 @@ import {useFetchOnce} from '@/core/hooks/useFetchOnce';
 import {usePaginatedList} from '@/core/hooks/usePaginatedList';
 import type {CreatePromotionInput, Promotion, UpdatePromotionInput} from '../domain/Promotion';
 import type {PromotionFilters} from '../domain/PromotionRepository';
+import type {PromotionExportDownload, PromotionExportRequest, PromotionExportTicket} from '../domain/PromotionExport';
 import {promotionUseCases} from '../application/PromotionUseCases';
 import {promotionRepository} from '../infrastructure/PromotionRepositoryImpl';
 
@@ -56,4 +57,15 @@ export function usePromotionList() {
 		updatePromotion,
 		togglePromotion,
 	};
+}
+
+export function usePromotionExport() {
+	const requestExport = useCallback(
+			(request: PromotionExportRequest): Promise<PromotionExportTicket> => useCases.requestExport(request), []);
+	const downloadExport = useCallback(async (exportId: string): Promise<PromotionExportDownload> => {
+		const download = await useCases.getExportDownload(exportId);
+		window.location.assign(download.url);
+		return download;
+	}, []);
+	return {requestExport, downloadExport};
 }

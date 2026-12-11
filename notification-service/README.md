@@ -22,7 +22,7 @@ Templates are in `notification-gateway/src/main/resources/templates/mail/`. The 
 
 ## Staff notifications
 
-When staff are assigned to an order ("Start process" assigns everyone picked, including yourself; "Change staff" only the newly added people), order-service publishes an event to `notification:staff:ORDER_STAFF_ASSIGNED`. When an order Excel export finishes, analytics-service publishes to `notification:staff:ORDER_EXPORT_READY` or `notification:staff:ORDER_EXPORT_FAILED`, for the staff member who asked. This service stores a `staff_notifications` row per staff member and pushes it live.
+When staff are assigned to an order ("Start process" assigns everyone picked, including yourself; "Change staff" only the newly added people), order-service publishes an event to `notification:staff:ORDER_STAFF_ASSIGNED`. When an order Excel export finishes, analytics-service publishes to `notification:staff:ORDER_EXPORT_READY` or `notification:staff:ORDER_EXPORT_FAILED`, and a promotion export to `notification:staff:PROMOTION_EXPORT_READY` or `notification:staff:PROMOTION_EXPORT_FAILED`, for the staff member who asked. This service stores a `staff_notifications` row per staff member and pushes it live.
 
 Each notification carries `type`, `referenceId` and `referenceNumber`: the order id and number for `ORDER_STAFF_ASSIGNED`, the export id and its date range (`2026-11-01 to 2026-11-30`) for the export types.
 
@@ -51,7 +51,7 @@ Each notification carries `type`, `referenceId` and `referenceNumber`: the order
 
 - An SMTP server on `localhost:1025`. Mailpit is easiest: `docker run -d -p 1025:1025 -p 8025:8025 axllent/mailpit`, then read mail at http://localhost:8025.
 - The sender address is `app.mail.sender`, and SMTP settings are under `spring.mail`.
-- **Seed data**: `notification-gateway/src/main/resources/init.sql` (email types, staff notification types). Insert `ORDER_EXPORT_READY` (2) and `ORDER_EXPORT_FAILED` (3) into `staff_notification_types` before the first export finishes.
+- **Seed data**: `notification-gateway/src/main/resources/init.sql` (email types, staff notification types). Insert `ORDER_EXPORT_READY` (2), `ORDER_EXPORT_FAILED` (3), `PROMOTION_EXPORT_READY` (4) and `PROMOTION_EXPORT_FAILED` (5) into `staff_notification_types` before the first export of that kind finishes.
 - The stream prefix `app.notification.stream.email.key` (`notification:email:`) must match user-service's.
 - **Migrating an old database**: run the `ALTER`s in `notification-web-service/sql/migration.sql`, then start once with `--spring.profiles.active=backfill` to encrypt existing rows.
 

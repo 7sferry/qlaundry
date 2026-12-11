@@ -39,6 +39,8 @@ const NOTIFICATION_TYPE_FROM_WIRE: Record<string, NotificationType> = {
 	ORDER_STAFF_ASSIGNED: 'order_staff_assigned',
 	ORDER_EXPORT_READY: 'order_export_ready',
 	ORDER_EXPORT_FAILED: 'order_export_failed',
+	PROMOTION_EXPORT_READY: 'promotion_export_ready',
+	PROMOTION_EXPORT_FAILED: 'promotion_export_failed',
 };
 
 const NOTIFICATION_STREAM_EVENT = 'notification';

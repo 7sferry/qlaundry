@@ -12,6 +12,7 @@ A multi-tenant laundry management system: each laundry business (a *tenant*) man
 - **Orders** — walk-in or registered customers, itemised clothing, express priority, pickup and delivery times, a status workflow (confirm → pickup → process → ready → deliver → complete, or cancel), and cash payment.
 - **Order photos** — up to 3 optional photos of the garments when an order is created, and 1 optional proof photo when it is completed. The browser shrinks each to a WebP of at most 1024 px on its longest side (smaller images keep their size, the proportions never change) and uploads it to the same private B2 bucket as profile photos; the order detail shows them as thumbnails that open full size.
 - **Excel export** — any staff member can export the orders created in a date range (up to 366 days) to an `.xlsx` file from the order history page (order number, customer, service, unit, price, quantity, weight, subtotal, discount, total, promo codes, priority, status, created and completed time). The file is built in the background from the analytics store, and a notification says when it can be downloaded, for 1 day. One export runs per staff member at a time; a range with more than 1,048,575 orders (an Excel sheet's limit) is cut off there, and the app says so.
+- **Promotion export** — any staff member can export a summary of the promotions running in a date range (up to 366 days) from the promotions page, as `.xlsx` or `.csv`: one row per promotion with its code, name, type, active and combinable flags, usage limit, start and end, plus the redemptions, discount given and revenue of the non-cancelled orders created in the range that used it. Built in the background and announced by a notification, like the order export.
 - **Staff notifications** — a staff member assigned to an order (by someone else or by themselves) gets a live pop-up and a bell badge, pushed over Server-Sent Events. Clicking one opens the order; clicking an export notification downloads the file.
 - **Daily schedule** — today's due pickups and deliveries.
 - **Invoices** — a PDF per order, opened in the browser through a 1-hour signed link.
@@ -44,7 +45,7 @@ A multi-tenant laundry management system: each laundry business (a *tenant*) man
 | `notification-service` | 8102 | Emails (registration, OTP, password changed) and live staff notifications (SSE) | Postgres `notif`, Redis | [README](notification-service/README.md) |
 | `order-service` | 8103 | Price list, machines, orders, schedule, invoices | Postgres `orders`, Redis | [README](order-service/README.md) |
 | `promotion-service` | 8104 | Promo codes and their redemption | Postgres `promotions`, Redis | [README](promotion-service/README.md) |
-| `analytics-service` | 8105 | Every stat card: dashboard, reports, staff, customers, services, promotions; the order export (Excel or CSV) | ClickHouse, Redis, B2 | [README](analytics-service/README.md) |
+| `analytics-service` | 8105 | Every stat card: dashboard, reports, staff, customers, services, promotions; the order and promotion exports (Excel or CSV) | ClickHouse, Redis, B2 | [README](analytics-service/README.md) |
 
 ```
 Browser ──https──▶ nginx gateway :8100 ──/api/*──▶ user / order / promotion / analytics services
@@ -53,7 +54,7 @@ Browser ──https──▶ nginx gateway :8100 ──/api/*──▶ user / or
 user-service ──Redis Stream──▶ notification-service ──SMTP──▶ email
 order-service ──Redis Stream──▶ notification-service ──SSE (/api/notification/stream)──▶ browser
 order / user / promotion-service ──Redis Streams──▶ analytics-service ──▶ ClickHouse
-analytics-service ──Redis Stream──▶ notification-service (order export ready / failed)
+analytics-service ──Redis Stream──▶ notification-service (order / promotion export ready / failed)
 order-service ──HTTP /internal──▶ user-service (customer check), promotion-service (redeem / release)
 ```
 

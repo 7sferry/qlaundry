@@ -12,6 +12,7 @@ import type {
 	PromotionType,
 	UpdatePromotionInput,
 } from './Promotion';
+import type {PromotionExportDownload, PromotionExportRequest, PromotionExportTicket} from './PromotionExport';
 
 export type PromotionSortBy = 'id' | 'name' | 'end_at' | 'code';
 
@@ -42,4 +43,8 @@ export interface PromotionRepository {
 	previewPromotions(promotions: Promotion[], subtotal: number): Promise<PromotionPreviewResult[]>;
 
 	getPromotionStats(): Promise<PromotionStats>;
+
+	requestExport(request: PromotionExportRequest): Promise<PromotionExportTicket>;
+
+	getExportDownload(exportId: string): Promise<PromotionExportDownload>;
 }

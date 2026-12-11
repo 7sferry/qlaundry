@@ -5,6 +5,11 @@
 
 import type {PromotionFilters, PromotionRepository} from '../domain/PromotionRepository';
 import type {CreatePromotionInput, Promotion, PromotionPreviewResult, UpdatePromotionInput} from '../domain/Promotion';
+import {
+	PROMOTION_EXPORT_MAX_RANGE_DAYS,
+	type PromotionExportRequest,
+	promotionExportRangeDays,
+} from '../domain/PromotionExport';
 
 function validate(input: CreatePromotionInput): void {
 	if (!input.code.trim()) throw new Error('Promotion code is required.');
@@ -32,6 +37,14 @@ function validate(input: CreatePromotionInput): void {
 	}
 }
 
+function validateExport(request: PromotionExportRequest): void {
+	if (!request.from || !request.to) throw new Error('Choose both a start and an end date.');
+	if (request.from > request.to) throw new Error('The start date must not be after the end date.');
+	if (promotionExportRangeDays(request) > PROMOTION_EXPORT_MAX_RANGE_DAYS) {
+		throw new Error(`An export can cover at most ${PROMOTION_EXPORT_MAX_RANGE_DAYS} days.`);
+	}
+}
+
 export const promotionUseCases = (repository: PromotionRepository) => ({
 	listPromotions: (filters?: PromotionFilters) => repository.getPromotions(filters),
 	createPromotion: (input: CreatePromotionInput): Promise<Promotion> => {
@@ -46,4 +59,9 @@ export const promotionUseCases = (repository: PromotionRepository) => ({
 	previewPromotions: (promotions: Promotion[], subtotal: number): Promise<PromotionPreviewResult[]> =>
 		repository.previewPromotions(promotions, subtotal),
 	getStats: () => repository.getPromotionStats(),
+	requestExport: async (request: PromotionExportRequest) => {
+		validateExport(request);
+		return repository.requestExport(request);
+	},
+	getExportDownload: (exportId: string) => repository.getExportDownload(exportId),
 });

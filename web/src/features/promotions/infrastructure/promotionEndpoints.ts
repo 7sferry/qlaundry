@@ -10,4 +10,6 @@ export const PROMOTION_ENDPOINTS = {
 	toggle: '/promotion/toggle',
 	preview: '/promotion/preview',
 	stats: '/analytics/promotion',
+	export: '/analytics/export/promotion',
+	exportDownload: '/analytics/export/promotion/download',
 } as const;

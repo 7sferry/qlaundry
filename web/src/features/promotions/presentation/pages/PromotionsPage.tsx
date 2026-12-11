@@ -4,7 +4,7 @@
  ************************/
 
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Clock, Edit2, Pause, Percent, Play, Plus, Search, Ticket, Users,} from 'lucide-react';
+import {Clock, Edit2, FileSpreadsheet, Pause, Percent, Play, Plus, Search, Ticket, Users,} from 'lucide-react';
 import {
 	Badge,
 	type BadgeTone,
@@ -26,10 +26,12 @@ import {
 import {DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, type SortDirection} from '@/core/pagination/Pagination';
 import {formatCurrency, formatDatetime} from '@/core/utils/format';
 import {useAuth} from '@/features/auth/presentation/useAuth';
-import {usePromotionList, usePromotionStats} from '../usePromotionList';
+import {usePromotionExport, usePromotionList, usePromotionStats} from '../usePromotionList';
 import type {Promotion, PromotionType} from '../../domain/Promotion';
 import {PROMOTION_TYPE_LABELS} from '../../domain/Promotion';
 import type {PromotionSortBy} from '../../domain/PromotionRepository';
+import type {PromotionExportRequest} from '../../domain/PromotionExport';
+import ExportPromotionsModal from '../components/ExportPromotionsModal';
 
 const SORT_OPTIONS: { value: string; sortBy: PromotionSortBy; sortDir: SortDirection; label: string }[] = [
 	{value: 'id-desc', sortBy: 'id', sortDir: 'desc', label: 'Newest first'},
@@ -220,6 +222,9 @@ export default function PromotionsPage() {
 	const [editMode, setEditMode] = useState(false);
 	const [form, setForm] = useState<PromotionFormData>(emptyForm);
 	const [saving, setSaving] = useState(false);
+	const [exportOpen, setExportOpen] = useState(false);
+	const [exporting, setExporting] = useState(false);
+	const {requestExport} = usePromotionExport();
 
 	// Compares against the *last processed* filter snapshot, not a boolean "have we mounted" flag —
 	// two prior attempts at "skip the first run" both failed here. A boolean with no cleanup lets
@@ -344,6 +349,19 @@ export default function PromotionsPage() {
 	const toggleCheckbox = (key: 'combinable' | 'active') => (e: React.ChangeEvent<HTMLInputElement>) =>
 		setForm((prev) => ({...prev, [key]: e.target.checked}));
 
+	const handleExportConfirm = async (request: PromotionExportRequest) => {
+		setExporting(true);
+		try {
+			await requestExport(request);
+			toast.success('Export started. You will get a notification when the file is ready.');
+			setExportOpen(false);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : 'Failed to start the export.');
+		} finally {
+			setExporting(false);
+		}
+	};
+
 	const handleCancel = () => {
 		setShowAddModal(false);
 		setEditMode(false);
@@ -357,11 +375,16 @@ export default function PromotionsPage() {
 				title="Promotions"
 				description="Manage promo codes and discounts"
 				actions={
-					canManage && (
-						<Button onClick={openAdd}>
-							<Plus size={15}/> Add promotion
+					<div className="row" style={{gap: 8}}>
+						<Button variant="ghost" onClick={() => setExportOpen(true)}>
+							<FileSpreadsheet size={15}/> Export
 						</Button>
-					)
+						{canManage && (
+							<Button onClick={openAdd}>
+								<Plus size={15}/> Add promotion
+							</Button>
+						)}
+					</div>
 				}
 			/>
 
@@ -507,6 +530,14 @@ export default function PromotionsPage() {
 				               onSubmit={handleSave}
 				               onCancel={handleCancel} saving={saving} editMode={true}/>
 			</Modal>
+
+			{exportOpen && (
+				<ExportPromotionsModal
+					submitting={exporting}
+					onClose={() => setExportOpen(false)}
+					onConfirm={(request) => void handleExportConfirm(request)}
+				/>
+			)}
 		</>
 	);
 }

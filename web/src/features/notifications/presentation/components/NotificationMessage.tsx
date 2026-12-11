@@ -15,6 +15,12 @@ const NotificationMessage: FC<{ notification: StaffNotification }> = ({notificat
 	if (notification.type === 'order_export_failed') {
 		return <>Your order export for <strong>{notification.referenceNumber}</strong> failed. Try exporting again.</>;
 	}
+	if (notification.type === 'promotion_export_ready') {
+		return <>Your promotion export for <strong>{notification.referenceNumber}</strong> is ready to download</>;
+	}
+	if (notification.type === 'promotion_export_failed') {
+		return <>Your promotion export for <strong>{notification.referenceNumber}</strong> failed. Try exporting again.</>;
+	}
 	if (notification.selfAssigned) {
 		return <>You assigned yourself to order <strong>{notification.referenceNumber}</strong></>;
 	}

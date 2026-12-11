@@ -73,6 +73,15 @@ app:
           min-idle: 15m
           # the use case gives up after OrderExport.MAX_ATTEMPTS (3) runs; this only dead-letters unreadable entries
           max-deliveries: 5
+      promotion:
+        # same shape as export.order, with its own stream, job keys and per-staff slot
+        stream-key: 'analytics:export:promotion'
+        job-key: 'analytics:export:promotion:job:'
+        active-key: 'analytics:export:promotion:active:'
+        active-ttl: 1h
+        reclaim:
+          min-idle: 15m
+          max-deliveries: 5
   notification:
     stream:
       staff:

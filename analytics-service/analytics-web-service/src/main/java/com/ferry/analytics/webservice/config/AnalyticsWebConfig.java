@@ -38,6 +38,16 @@ import com.ferry.analytics.core.export.order.generate.DefaultOrderExportGenerate
 import com.ferry.analytics.core.export.order.generate.OrderExportGenerateGateway;
 import com.ferry.analytics.core.export.order.generate.OrderExportGenerateUseCase;
 import com.ferry.analytics.core.export.order.generate.OrderExportRowGateway;
+import com.ferry.analytics.core.export.promotion.create.DefaultPromotionExportCreateUseCase;
+import com.ferry.analytics.core.export.promotion.create.PromotionExportCreateGateway;
+import com.ferry.analytics.core.export.promotion.create.PromotionExportCreateUseCase;
+import com.ferry.analytics.core.export.promotion.download.DefaultPromotionExportDownloadUseCase;
+import com.ferry.analytics.core.export.promotion.download.PromotionExportDownloadGateway;
+import com.ferry.analytics.core.export.promotion.download.PromotionExportDownloadUseCase;
+import com.ferry.analytics.core.export.promotion.generate.DefaultPromotionExportGenerateUseCase;
+import com.ferry.analytics.core.export.promotion.generate.PromotionExportGenerateGateway;
+import com.ferry.analytics.core.export.promotion.generate.PromotionExportGenerateUseCase;
+import com.ferry.analytics.core.export.promotion.generate.PromotionExportRowGateway;
 import com.ferry.analytics.core.promotion.DefaultPromotionSummaryUseCase;
 import com.ferry.analytics.core.promotion.PromotionSummaryGateway;
 import com.ferry.analytics.core.promotion.PromotionSummaryUseCase;
@@ -53,6 +63,9 @@ import com.ferry.analytics.core.staff.StaffSummaryUseCase;
 import com.ferry.analytics.core.tools.OrderExportNotifier;
 import com.ferry.analytics.core.tools.OrderExportStorage;
 import com.ferry.analytics.core.tools.OrderExportFileWriter;
+import com.ferry.analytics.core.tools.PromotionExportFileWriter;
+import com.ferry.analytics.core.tools.PromotionExportNotifier;
+import com.ferry.analytics.core.tools.PromotionExportStorage;
 import com.ferry.analytics.gateway.common.ClickHouseAnalyticStore;
 import com.ferry.analytics.gateway.common.AnalyticStore;
 import com.ferry.analytics.gateway.customer.ClickHouseCustomerSummaryGateway;
@@ -74,6 +87,16 @@ import com.ferry.analytics.gateway.export.RedisOrderExportCreateGateway;
 import com.ferry.analytics.gateway.export.RedisOrderExportDownloadGateway;
 import com.ferry.analytics.gateway.export.RedisOrderExportGenerateGateway;
 import com.ferry.analytics.gateway.export.RedisOrderExportNotifier;
+import com.ferry.analytics.gateway.export.B2PromotionExportStorage;
+import com.ferry.analytics.gateway.export.ClickHousePromotionExportRowGateway;
+import com.ferry.analytics.gateway.export.CsvPromotionExportFileWriter;
+import com.ferry.analytics.gateway.export.FastExcelPromotionExportFileWriter;
+import com.ferry.analytics.gateway.export.FormatPromotionExportFileWriter;
+import com.ferry.analytics.gateway.export.PromotionExportJobStore;
+import com.ferry.analytics.gateway.export.RedisPromotionExportCreateGateway;
+import com.ferry.analytics.gateway.export.RedisPromotionExportDownloadGateway;
+import com.ferry.analytics.gateway.export.RedisPromotionExportGenerateGateway;
+import com.ferry.analytics.gateway.export.RedisPromotionExportNotifier;
 import com.ferry.analytics.gateway.promotion.ClickHousePromotionSummaryGateway;
 import com.ferry.analytics.gateway.report.ClickHouseReportGateway;
 import com.ferry.analytics.gateway.service.ClickHouseServiceSummaryGateway;
@@ -368,6 +391,80 @@ public class AnalyticsWebConfig{
 	OrderExportDownloadUseCase orderExportDownloadUseCase(OrderExportDownloadGateway orderExportDownloadGateway,
 	                                                      OrderExportStorage orderExportStorage, Clock clock){
 		return new DefaultOrderExportDownloadUseCase(orderExportDownloadGateway, orderExportStorage, clock);
+	}
+
+	@Bean
+	PromotionExportStorage promotionExportStorage(S3Client orderExportS3Client, S3Presigner orderExportS3Presigner,
+	                                              OrderExportStorageProperties properties){
+		return new B2PromotionExportStorage(orderExportS3Client, orderExportS3Presigner, properties.bucket(),
+				properties.downloadTtl());
+	}
+
+	@Bean
+	PromotionExportFileWriter promotionExportFileWriter(){
+		return new FormatPromotionExportFileWriter(new FastExcelPromotionExportFileWriter(),
+				new CsvPromotionExportFileWriter());
+	}
+
+	@Bean
+	PromotionExportJobStore promotionExportJobStore(StringRedisTemplate stringRedisTemplate, JsonManager jsonManager,
+	                                                @Value("${app.analytics.export.promotion.job-key}") String jobKeyPrefix,
+	                                                @Value("${app.analytics.export.promotion.active-key}") String activeKeyPrefix,
+	                                                @Value("${app.analytics.export.promotion.stream-key}") String streamKey,
+	                                                @Value("${app.analytics.export.promotion.active-ttl}") Duration activeTtl){
+		return new PromotionExportJobStore(stringRedisTemplate, jsonManager, jobKeyPrefix, activeKeyPrefix,
+				streamKey, activeTtl);
+	}
+
+	@Bean
+	PromotionExportNotifier promotionExportNotifier(StringRedisTemplate stringRedisTemplate, JsonManager jsonManager,
+	                                                @Value("${app.notification.stream.staff.key}") String streamKeyPrefix){
+		return new RedisPromotionExportNotifier(stringRedisTemplate, jsonManager, streamKeyPrefix);
+	}
+
+	@Bean
+	PromotionExportCreateGateway promotionExportCreateGateway(PromotionExportJobStore promotionExportJobStore){
+		return new RedisPromotionExportCreateGateway(promotionExportJobStore);
+	}
+
+	@Bean
+	PromotionExportCreateUseCase promotionExportCreateUseCase(PromotionExportCreateGateway promotionExportCreateGateway,
+	                                                          IdGenerator idGenerator, Clock clock){
+		return new DefaultPromotionExportCreateUseCase(promotionExportCreateGateway, idGenerator, clock);
+	}
+
+	@Bean
+	PromotionExportGenerateGateway promotionExportGenerateGateway(PromotionExportJobStore promotionExportJobStore){
+		return new RedisPromotionExportGenerateGateway(promotionExportJobStore);
+	}
+
+	@Bean
+	PromotionExportRowGateway promotionExportRowGateway(AnalyticStore analyticStore){
+		return new ClickHousePromotionExportRowGateway(analyticStore);
+	}
+
+	@Bean
+	PromotionExportGenerateUseCase promotionExportGenerateUseCase(PromotionExportGenerateGateway promotionExportGenerateGateway,
+	                                                              PromotionExportRowGateway promotionExportRowGateway,
+	                                                              PromotionExportFileWriter promotionExportFileWriter,
+	                                                              PromotionExportStorage promotionExportStorage,
+	                                                              PromotionExportNotifier promotionExportNotifier,
+	                                                              Clock clock){
+		return new DefaultPromotionExportGenerateUseCase(promotionExportGenerateGateway, promotionExportRowGateway,
+				promotionExportFileWriter, promotionExportStorage, promotionExportNotifier, clock);
+	}
+
+	@Bean
+	PromotionExportDownloadGateway promotionExportDownloadGateway(PromotionExportJobStore promotionExportJobStore){
+		return new RedisPromotionExportDownloadGateway(promotionExportJobStore);
+	}
+
+	@Bean
+	PromotionExportDownloadUseCase promotionExportDownloadUseCase(PromotionExportDownloadGateway promotionExportDownloadGateway,
+	                                                              PromotionExportStorage promotionExportStorage,
+	                                                              Clock clock){
+		return new DefaultPromotionExportDownloadUseCase(promotionExportDownloadGateway, promotionExportStorage,
+				clock);
 	}
 
 }
