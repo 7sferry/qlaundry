@@ -267,8 +267,7 @@ function buildStaffOptionQuery(filters?: StaffOptionFilters): string {
 
 async function resolveOrderStaffs(items: OrderStaffApiItem[]): Promise<OrderStaff[]> {
 	if (items.length === 0) return [];
-	const params = new URLSearchParams();
-	items.forEach((item) => params.append('staffIds', item.staffId));
+	const params = new URLSearchParams({staffIds: items.map((item) => item.staffId).join(',')});
 	const res = await httpClient.get<StaffNamesApiResponse>(`${ORDER_ENDPOINTS.staffNames}?${params.toString()}`);
 	const names = new Map(res.staffs.map((s) => [s.staffId, s.fullName]));
 	return items.map((item) => ({staffId: item.staffId, name: names.get(item.staffId) ?? UNKNOWN_STAFF_NAME}));

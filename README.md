@@ -60,6 +60,8 @@ order-service ──HTTP /internal──▶ user-service (customer check), promo
 
 Every screen calls a real backend. The frontend is documented in [`web/README.md`](web/README.md), and the system design in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
+A GET query parameter that takes several values is sent comma-separated (`?staffIds=01AB,01CD`), never as repeated keys. Only ids, alphanumeric codes and enum names may be list parameters, so no item can contain a comma. Today that covers `customerIds` on `/analytics/customer/totals` and `/customer/names`, and `staffIds` on `/staff/names`.
+
 ## Repository layout
 
 ```

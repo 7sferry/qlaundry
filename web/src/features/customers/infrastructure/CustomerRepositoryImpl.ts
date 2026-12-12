@@ -54,8 +54,7 @@ const NON_MEMBER_NAME = 'Non-members';
 async function fetchTotals(customerIds: string[]): Promise<Map<string, CustomerTotals>> {
 	const totals = new Map<string, CustomerTotals>();
 	if (customerIds.length === 0) return totals;
-	const params = new URLSearchParams();
-	for (const id of customerIds) params.append('customerIds', id);
+	const params = new URLSearchParams({customerIds: customerIds.join(',')});
 	const res = await httpClient.get<CustomerTotalsApiResponse>(`${CUSTOMER_ENDPOINTS.totals}?${params.toString()}`);
 	for (const t of res.totals) {
 		totals.set(t.customerId, {
@@ -185,8 +184,7 @@ export class CustomerRepositoryImpl implements CustomerRepository {
 		const memberIds = res.customers.flatMap((c) => (c.customerId === null ? [] : [c.customerId]));
 		const nameById = new Map<string, string>();
 		if (memberIds.length > 0) {
-			const params = new URLSearchParams();
-			for (const id of memberIds) params.append('customerIds', id);
+			const params = new URLSearchParams({customerIds: memberIds.join(',')});
 			const names = await httpClient.get<CustomerNamesApiResponse>(`${CUSTOMER_ENDPOINTS.names}?${params.toString()}`);
 			for (const n of names.customers) nameById.set(n.customerId, n.fullName);
 		}
