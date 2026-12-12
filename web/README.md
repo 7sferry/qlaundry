@@ -104,6 +104,7 @@ bun dev                   # Vite on :5173 (reached through the gateway)
 ```bash
 bun dev            # dev server
 bun run build      # tsc -b && vite build
+bun run typecheck  # tsc -b, typecheck only
 bun lint           # ESLint
 bun run test       # Vitest, single pass
 bun run test:watch # Vitest, watch mode
