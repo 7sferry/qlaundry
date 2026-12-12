@@ -115,36 +115,36 @@ describe('formatRelative', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('returns "Baru saja" for times less than 1 minute ago', () => {
+	it('returns "Just now" for times less than 1 minute ago', () => {
 		vi.spyOn(Date, 'now').mockReturnValue(NOW);
-		expect(formatRelative(new Date(NOW - 30_000))).toBe('Baru saja');
+		expect(formatRelative(new Date(NOW - 30_000))).toBe('Just now');
 	});
 
 	it('returns minutes for 1–59 minutes ago', () => {
 		vi.spyOn(Date, 'now').mockReturnValue(NOW);
-		expect(formatRelative(new Date(NOW - 30 * 60_000))).toBe('30 menit lalu');
+		expect(formatRelative(new Date(NOW - 30 * 60_000))).toBe('30 minutes ago');
 	});
 
 	it('returns hours for 1–23 hours ago', () => {
 		vi.spyOn(Date, 'now').mockReturnValue(NOW);
-		expect(formatRelative(new Date(NOW - 3 * 60 * 60_000))).toBe('3 jam lalu');
+		expect(formatRelative(new Date(NOW - 3 * 60 * 60_000))).toBe('3 hours ago');
 	});
 
 	it('returns days for 1–6 days ago', () => {
 		vi.spyOn(Date, 'now').mockReturnValue(NOW);
-		expect(formatRelative(new Date(NOW - 3 * 24 * 60 * 60_000))).toBe('3 hari lalu');
+		expect(formatRelative(new Date(NOW - 3 * 24 * 60 * 60_000))).toBe('3 days ago');
 	});
 
 	it('falls back to a formatted date string for dates older than 7 days', () => {
 		vi.spyOn(Date, 'now').mockReturnValue(NOW);
 		const result = formatRelative(new Date(NOW - 14 * 24 * 60 * 60_000));
-		expect(result).not.toMatch(/lalu/);
-		expect(result).not.toBe('Baru saja');
+		expect(result).not.toMatch(/ago/);
+		expect(result).not.toBe('Just now');
 	});
 
 	it('accepts an ISO string input', () => {
 		vi.spyOn(Date, 'now').mockReturnValue(NOW);
-		expect(formatRelative(new Date(NOW - 10_000).toISOString())).toBe('Baru saja');
+		expect(formatRelative(new Date(NOW - 10_000).toISOString())).toBe('Just now');
 	});
 });
 

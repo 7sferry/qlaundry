@@ -32,31 +32,31 @@ describe('RegisterUseCase', () => {
 	it('rejects when fullName is empty', async () => {
 		const useCase = new RegisterUseCase(makeRepo());
 		await expect(useCase.execute({...validData, fullName: ''}))
-				.rejects.toThrow('Semua field wajib diisi.');
+				.rejects.toThrow('All fields are required.');
 	});
 
 	it('rejects when username is empty', async () => {
 		const useCase = new RegisterUseCase(makeRepo());
 		await expect(useCase.execute({...validData, username: ''}))
-				.rejects.toThrow('Semua field wajib diisi.');
+				.rejects.toThrow('All fields are required.');
 	});
 
 	it('rejects when email is empty', async () => {
 		const useCase = new RegisterUseCase(makeRepo());
 		await expect(useCase.execute({...validData, email: ''}))
-				.rejects.toThrow('Semua field wajib diisi.');
+				.rejects.toThrow('All fields are required.');
 	});
 
 	it('rejects when password is empty', async () => {
 		const useCase = new RegisterUseCase(makeRepo());
 		await expect(useCase.execute({...validData, password: ''}))
-				.rejects.toThrow('Semua field wajib diisi.');
+				.rejects.toThrow('All fields are required.');
 	});
 
 	it('rejects when password is shorter than 6 characters', async () => {
 		const useCase = new RegisterUseCase(makeRepo());
 		await expect(useCase.execute({...validData, password: 'abc'}))
-				.rejects.toThrow('Password minimal 6 karakter.');
+				.rejects.toThrow('Password must be at least 6 characters.');
 	});
 
 	it('rejects when username is longer than 50 characters', async () => {
@@ -70,7 +70,7 @@ describe('RegisterUseCase', () => {
 	it('rejects when captchaToken is missing', async () => {
 		const useCase = new RegisterUseCase(makeRepo());
 		await expect(useCase.execute({...validData, captchaToken: ''}))
-				.rejects.toThrow('Verifikasi captcha wajib diselesaikan.');
+				.rejects.toThrow('Captcha verification is required.');
 	});
 
 	it('delegates to the repository with valid data', async () => {

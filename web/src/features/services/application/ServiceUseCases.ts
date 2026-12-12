@@ -21,11 +21,11 @@ function validate(input: CreateServiceInput): void {
 
 export const serviceUseCases = (repository: ServiceRepository) => ({
 	listServices: (filters?: ServiceFilters) => repository.getServices(filters),
-	createService: (input: CreateServiceInput): Promise<LaundryService> => {
+	createService: async (input: CreateServiceInput): Promise<LaundryService> => {
 		validate(input);
 		return repository.createService(input);
 	},
-	updateService: (input: UpdateServiceInput): Promise<LaundryService> => {
+	updateService: async (input: UpdateServiceInput): Promise<LaundryService> => {
 		validate(input);
 		return repository.updateService(input);
 	},

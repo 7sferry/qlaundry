@@ -47,11 +47,11 @@ function validateExport(request: PromotionExportRequest): void {
 
 export const promotionUseCases = (repository: PromotionRepository) => ({
 	listPromotions: (filters?: PromotionFilters) => repository.getPromotions(filters),
-	createPromotion: (input: CreatePromotionInput): Promise<Promotion> => {
+	createPromotion: async (input: CreatePromotionInput): Promise<Promotion> => {
 		validate(input);
 		return repository.createPromotion(input);
 	},
-	updatePromotion: (input: UpdatePromotionInput): Promise<Promotion> => {
+	updatePromotion: async (input: UpdatePromotionInput): Promise<Promotion> => {
 		validate(input);
 		return repository.updatePromotion(input);
 	},
