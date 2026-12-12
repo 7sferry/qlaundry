@@ -11,5 +11,5 @@ export const PROMOTION_ENDPOINTS = {
 	preview: '/promotion/preview',
 	stats: '/analytics/promotion',
 	export: '/analytics/export/promotion',
-	exportDownload: '/analytics/export/promotion/download',
+	exportDownload: '/analytics/export/download',
 } as const;

@@ -19,6 +19,8 @@ export {DateRangePicker} from './DateRangePicker';
 export type {DateRangePickerProps, DateRangeValue} from './DateRangePicker';
 export {DateTimePicker} from './DateTimePicker';
 export type {DateTimePickerProps} from './DateTimePicker';
+export {MultiSelect} from './MultiSelect';
+export type {MultiSelectOption, MultiSelectProps} from './MultiSelect';
 export {ConfirmDialog} from './ConfirmDialog';
 export {AvatarImage} from './AvatarImage';
 export {AvatarPicker} from './AvatarPicker';

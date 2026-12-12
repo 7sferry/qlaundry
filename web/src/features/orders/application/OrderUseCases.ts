@@ -8,7 +8,12 @@ import {putToSignedUrl, type SignedUploader} from '@/core/media/signedUpload';
 import type {MachineOptionFilters, OrderFilters, OrderRepository, StaffOptionFilters} from '../domain/OrderRepository';
 import type {CreateOrderInput, Order, UpdateOrderStatusInput} from '../domain/Order';
 import {MAX_ORDER_PHOTOS} from '../domain/Order';
-import {exportRangeDays, ORDER_EXPORT_MAX_RANGE_DAYS, type OrderExportRequest} from '../domain/OrderExport';
+import {
+	exportRangeDays,
+	ORDER_EXPORT_MAX_RANGE_DAYS,
+	ORDER_EXPORT_MAX_SERVICES,
+	type OrderExportRequest,
+} from '../domain/OrderExport';
 
 export const orderUseCases = (
 		repository: OrderRepository,
@@ -48,6 +53,9 @@ export const orderUseCases = (
 		}
 		if (exportRangeDays(request) > ORDER_EXPORT_MAX_RANGE_DAYS) {
 			throw new Error(`An export can cover at most ${ORDER_EXPORT_MAX_RANGE_DAYS} days.`);
+		}
+		if (request.serviceIds.length > ORDER_EXPORT_MAX_SERVICES) {
+			throw new Error(`An export can filter at most ${ORDER_EXPORT_MAX_SERVICES} services.`);
 		}
 		return repository.requestExport(request);
 	};

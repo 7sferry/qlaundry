@@ -391,9 +391,9 @@ describe('orderUseCases', () => {
 		const {repo, fns} = makeRepo();
 		const useCases = orderUseCases(repo);
 
-		const ticket = await useCases.requestExport({from: '2026-11-01', to: '2026-11-30', format: 'xlsx', delimiter: 'comma'});
+		const ticket = await useCases.requestExport({from: '2026-11-01', to: '2026-11-30', format: 'xlsx', delimiter: 'comma', serviceIds: []});
 
-		expect(fns.requestExport).toHaveBeenCalledWith({from: '2026-11-01', to: '2026-11-30', format: 'xlsx', delimiter: 'comma'});
+		expect(fns.requestExport).toHaveBeenCalledWith({from: '2026-11-01', to: '2026-11-30', format: 'xlsx', delimiter: 'comma', serviceIds: []});
 		expect(ticket.exportId).toBe('exp_nov');
 	});
 
@@ -401,17 +401,17 @@ describe('orderUseCases', () => {
 		const {repo, fns} = makeRepo();
 		const useCases = orderUseCases(repo);
 
-		await useCases.requestExport({from: '2026-10-01', to: '2026-10-31', format: 'csv', delimiter: 'tab'});
+		await useCases.requestExport({from: '2026-10-01', to: '2026-10-31', format: 'csv', delimiter: 'tab', serviceIds: []});
 
 		expect(fns.requestExport).toHaveBeenCalledWith(
-				{from: '2026-10-01', to: '2026-10-31', format: 'csv', delimiter: 'tab'});
+				{from: '2026-10-01', to: '2026-10-31', format: 'csv', delimiter: 'tab', serviceIds: []});
 	});
 
 	it('requestExport refuses a range that ends before it starts', async () => {
 		const {repo, fns} = makeRepo();
 		const useCases = orderUseCases(repo);
 
-		await expect(useCases.requestExport({from: '2026-11-30', to: '2026-11-01', format: 'xlsx', delimiter: 'comma'}))
+		await expect(useCases.requestExport({from: '2026-11-30', to: '2026-11-01', format: 'xlsx', delimiter: 'comma', serviceIds: []}))
 				.rejects.toThrow('The start date must not be after the end date.');
 		expect(fns.requestExport).not.toHaveBeenCalled();
 	});
@@ -420,16 +420,16 @@ describe('orderUseCases', () => {
 		const {repo, fns} = makeRepo();
 		const useCases = orderUseCases(repo);
 
-		await useCases.requestExport({from: '2025-12-02', to: '2026-12-02', format: 'xlsx', delimiter: 'comma'});
+		await useCases.requestExport({from: '2025-12-02', to: '2026-12-02', format: 'xlsx', delimiter: 'comma', serviceIds: []});
 
-		expect(fns.requestExport).toHaveBeenCalledWith({from: '2025-12-02', to: '2026-12-02', format: 'xlsx', delimiter: 'comma'});
+		expect(fns.requestExport).toHaveBeenCalledWith({from: '2025-12-02', to: '2026-12-02', format: 'xlsx', delimiter: 'comma', serviceIds: []});
 	});
 
 	it('requestExport refuses a range longer than 366 days', async () => {
 		const {repo, fns} = makeRepo();
 		const useCases = orderUseCases(repo);
 
-		await expect(useCases.requestExport({from: '2025-12-01', to: '2026-12-02', format: 'xlsx', delimiter: 'comma'}))
+		await expect(useCases.requestExport({from: '2025-12-01', to: '2026-12-02', format: 'xlsx', delimiter: 'comma', serviceIds: []}))
 				.rejects.toThrow('An export can cover at most 366 days.');
 		expect(fns.requestExport).not.toHaveBeenCalled();
 	});
@@ -438,8 +438,29 @@ describe('orderUseCases', () => {
 		const {repo, fns} = makeRepo();
 		const useCases = orderUseCases(repo);
 
-		await expect(useCases.requestExport({from: '', to: '2026-11-30', format: 'xlsx', delimiter: 'comma'}))
+		await expect(useCases.requestExport({from: '', to: '2026-11-30', format: 'xlsx', delimiter: 'comma', serviceIds: []}))
 				.rejects.toThrow('Choose both a start and an end date.');
+		expect(fns.requestExport).not.toHaveBeenCalled();
+	});
+
+	it('requestExport passes the chosen services through', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = orderUseCases(repo);
+
+		await useCases.requestExport(
+				{from: '2026-11-01', to: '2026-11-30', format: 'xlsx', delimiter: 'comma', serviceIds: ['svc_wash', 'svc_iron']});
+
+		expect(fns.requestExport).toHaveBeenCalledWith(
+				{from: '2026-11-01', to: '2026-11-30', format: 'xlsx', delimiter: 'comma', serviceIds: ['svc_wash', 'svc_iron']});
+	});
+
+	it('requestExport refuses more than 50 services', async () => {
+		const {repo, fns} = makeRepo();
+		const useCases = orderUseCases(repo);
+		const serviceIds = Array.from({length: 51}, (_, i) => `svc_${i}`);
+
+		await expect(useCases.requestExport({from: '2026-11-01', to: '2026-11-30', format: 'xlsx', delimiter: 'comma', serviceIds}))
+				.rejects.toThrow('An export can filter at most 50 services.');
 		expect(fns.requestExport).not.toHaveBeenCalled();
 	});
 

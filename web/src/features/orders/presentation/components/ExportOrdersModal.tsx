@@ -4,15 +4,17 @@
  ************************/
 
 import {useState} from 'react';
-import {Button, DateRangePicker, type DateRangeValue, Field, Modal, Select} from '@/core/ui';
+import {Button, DateRangePicker, type DateRangeValue, Field, Modal, MultiSelect, Select} from '@/core/ui';
 import {
 	ORDER_EXPORT_DELIMITER_LABELS,
 	ORDER_EXPORT_FORMAT_LABELS,
 	ORDER_EXPORT_MAX_RANGE_DAYS,
+	ORDER_EXPORT_MAX_SERVICES,
 	type OrderExportDelimiter,
 	type OrderExportFormat,
 	type OrderExportRequest,
 } from '../../domain/OrderExport';
+import {useServices} from '../useOrders';
 
 interface ExportOrdersModalProps {
 	submitting: boolean;
@@ -27,6 +29,9 @@ export default function ExportOrdersModal({submitting, onClose, onConfirm}: Expo
 	const [range, setRange] = useState<DateRangeValue>({from: '', to: ''});
 	const [format, setFormat] = useState<OrderExportFormat>('xlsx');
 	const [delimiter, setDelimiter] = useState<OrderExportDelimiter>('comma');
+	const [serviceIds, setServiceIds] = useState<string[]>([]);
+	const {services, loading: servicesLoading} = useServices();
+	const serviceOptions = services.map((service) => ({value: service.id, label: service.name}));
 	const ready = !!range.from && !!range.to;
 
 	return (
@@ -40,6 +45,22 @@ export default function ExportOrdersModal({submitting, onClose, onConfirm}: Expo
 							value={range}
 							onChange={setRange}
 							maxDays={ORDER_EXPORT_MAX_RANGE_DAYS}
+							disabled={submitting}
+					/>
+				</Field>
+				<Field label="Services" htmlFor="order-export-services"
+				       hint={`Leave empty for all services. Up to ${ORDER_EXPORT_MAX_SERVICES}.`}>
+					<MultiSelect
+							id="order-export-services"
+							label="services"
+							options={serviceOptions}
+							value={serviceIds}
+							onChange={setServiceIds}
+							placeholder="All services"
+							summary={(count) => `${count} services`}
+							max={ORDER_EXPORT_MAX_SERVICES}
+							loading={servicesLoading}
+							emptyText="No active services."
 							disabled={submitting}
 					/>
 				</Field>
@@ -78,7 +99,7 @@ export default function ExportOrdersModal({submitting, onClose, onConfirm}: Expo
 				<div className="row" style={{gap: 8, justifyContent: 'flex-end', marginTop: 16}}>
 					<Button type="button" variant="ghost" disabled={submitting} onClick={onClose}>Cancel</Button>
 					<Button type="button" disabled={submitting || !ready}
-					        onClick={() => onConfirm({...range, format, delimiter})}>
+					        onClick={() => onConfirm({...range, format, delimiter, serviceIds})}>
 						{submitting ? 'Starting…' : 'Export'}
 					</Button>
 				</div>

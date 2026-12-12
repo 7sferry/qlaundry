@@ -422,13 +422,14 @@ export class OrderRepositoryImpl implements OrderRepository {
 			to: request.to,
 			format: request.format.toUpperCase(),
 			delimiter: request.delimiter.toUpperCase(),
+			...(request.serviceIds.length > 0 ? {serviceIds: request.serviceIds} : {}),
 		});
 		return {exportId: res.exportId, expiresAt: toIso(res.expiresAt)};
 	}
 
 	async getExportDownload(exportId: string): Promise<OrderExportDownload> {
 		const res = await httpClient.get<OrderExportDownloadApiResponse>(
-				`${ORDER_ENDPOINTS.exportDownload}?exportId=${encodeURIComponent(exportId)}`);
+				`${ORDER_ENDPOINTS.exportDownload}?kind=ORDER&exportId=${encodeURIComponent(exportId)}`);
 		return {
 			url: res.url,
 			fileName: res.fileName,

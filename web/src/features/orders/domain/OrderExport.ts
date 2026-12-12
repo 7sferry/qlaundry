@@ -15,6 +15,7 @@ export type OrderExportDelimiter = 'comma' | 'tab';
 export interface OrderExportRequest extends OrderExportRange {
 	format: OrderExportFormat;
 	delimiter: OrderExportDelimiter;
+	serviceIds: string[];
 }
 
 export const ORDER_EXPORT_FORMAT_LABELS: Record<OrderExportFormat, string> = {
@@ -40,6 +41,8 @@ export interface OrderExportDownload {
 }
 
 export const ORDER_EXPORT_MAX_RANGE_DAYS = 366;
+
+export const ORDER_EXPORT_MAX_SERVICES = 50;
 
 const DAY_MS = 86_400_000;
 

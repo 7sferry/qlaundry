@@ -2,12 +2,10 @@ package com.ferry.analytics.webservice.config;
 
 import com.ferry.analytics.domain.common.exception.AnalyticsStoreException;
 import com.ferry.analytics.domain.common.exception.InvalidAnalyticStateException;
-import com.ferry.analytics.domain.common.exception.OrderExportConflictException;
-import com.ferry.analytics.domain.common.exception.OrderExportNotFoundException;
-import com.ferry.analytics.domain.common.exception.OrderExportUnavailableException;
-import com.ferry.analytics.domain.common.exception.PromotionExportConflictException;
-import com.ferry.analytics.domain.common.exception.PromotionExportNotFoundException;
-import com.ferry.analytics.domain.common.exception.PromotionExportUnavailableException;
+import com.ferry.analytics.domain.common.exception.ExportConflictException;
+import com.ferry.analytics.domain.common.exception.ExportNotFoundException;
+import com.ferry.analytics.domain.common.exception.ExportUnavailableException;
+import com.ferry.analytics.domain.export.ExportKind;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -55,30 +53,24 @@ public class AnalyticsWebExceptionHandler{
 				"Parameter " + field + " carries a value outside the accepted set");
 	}
 
-	@ExceptionHandler({OrderExportNotFoundException.class, PromotionExportNotFoundException.class})
-	ProblemDetail handleNotFound(RuntimeException e){
+	@ExceptionHandler(ExportNotFoundException.class)
+	ProblemDetail handleNotFound(ExportNotFoundException e){
 		log.atWarn().log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
 	}
 
-	@ExceptionHandler({OrderExportConflictException.class, PromotionExportConflictException.class})
-	ProblemDetail handleConflict(RuntimeException e){
+	@ExceptionHandler(ExportConflictException.class)
+	ProblemDetail handleConflict(ExportConflictException e){
 		log.atWarn().log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
 	}
 
-	@ExceptionHandler(OrderExportUnavailableException.class)
-	ProblemDetail handleExportUnavailable(OrderExportUnavailableException e){
+	@ExceptionHandler(ExportUnavailableException.class)
+	ProblemDetail handleExportUnavailable(ExportUnavailableException e){
 		log.atError().setCause(e).log(e::getMessage);
 		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
-				"Order export is unavailable. Please try again.");
-	}
-
-	@ExceptionHandler(PromotionExportUnavailableException.class)
-	ProblemDetail handlePromotionExportUnavailable(PromotionExportUnavailableException e){
-		log.atError().setCause(e).log(e::getMessage);
-		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
-				"Promotion export is unavailable. Please try again.");
+				e.kind().map(ExportKind::title).orElse("Export") +
+				" is unavailable. Please try again.");
 	}
 
 	@ExceptionHandler(AnalyticsStoreException.class)

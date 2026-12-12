@@ -215,7 +215,7 @@ export class PromotionRepositoryImpl implements PromotionRepository {
 
 	async getExportDownload(exportId: string): Promise<PromotionExportDownload> {
 		const res = await httpClient.get<PromotionExportDownloadApiResponse>(
-				`${PROMOTION_ENDPOINTS.exportDownload}?exportId=${encodeURIComponent(exportId)}`);
+				`${PROMOTION_ENDPOINTS.exportDownload}?kind=PROMOTION&exportId=${encodeURIComponent(exportId)}`);
 		return {
 			url: res.url,
 			fileName: res.fileName,

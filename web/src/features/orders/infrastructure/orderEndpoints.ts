@@ -20,7 +20,7 @@ export const ORDER_ENDPOINTS = {
 	invoiceLink: '/invoice/link',
 	invoicePdf: '/public/invoice/pdf',
 	export: '/analytics/export/order',
-	exportDownload: '/analytics/export/order/download',
+	exportDownload: '/analytics/export/download',
 	serviceList: '/service/list',
 	machineList: '/machine/list',
 	staffList: '/staff/list',

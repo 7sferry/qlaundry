@@ -997,6 +997,159 @@ button.user-chip--trigger:hover {
     color: var(--text);
 }
 
+/* ── Multi-select ── */
+.multi-select {
+    width: 100%;
+}
+
+.multi-select__control {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.multi-select__trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 40px 10px 13px;
+    background: var(--surface-2);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-md);
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.multi-select__trigger:hover:not(:disabled) {
+    border-color: var(--brand);
+}
+
+.multi-select__trigger:focus-visible,
+.multi-select__trigger[aria-expanded='true'] {
+    outline: none;
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.multi-select__trigger:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+.multi-select__value {
+    overflow: hidden;
+    color: var(--text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.multi-select__placeholder {
+    color: var(--text-faint);
+}
+
+.multi-select__chevron {
+    position: absolute;
+    right: 13px;
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.multi-select__trigger[aria-expanded='true'] .multi-select__chevron {
+    transform: rotate(180deg);
+}
+
+.multi-select__clear {
+    position: absolute;
+    right: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.multi-select__clear:hover {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+.multi-select__panel {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 220px;
+    margin-top: 6px;
+    padding: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+
+.multi-select__option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.multi-select__option:hover,
+.multi-select__option:focus-within {
+    background: var(--surface-2);
+}
+
+.multi-select__option input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.multi-select__box {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--border);
+    border-radius: 4px;
+    color: #fff;
+}
+
+.multi-select__option--checked .multi-select__box {
+    background: var(--brand);
+    border-color: var(--brand);
+}
+
+.multi-select__option--disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.multi-select__empty {
+    margin: 0;
+    padding: 8px 10px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
 .range-picker__backdrop {
     position: fixed;
     inset: 0;

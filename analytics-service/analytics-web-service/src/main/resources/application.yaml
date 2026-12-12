@@ -58,30 +58,21 @@ app:
           # @Scheduled reads this as a plain number of minutes (see AnalyticsPelReclaimScheduler)
           interval-minutes: 1
     export:
-      order:
-        # Redis stream the export worker reads (same consumer group and consumer name as the event streams)
-        stream-key: 'analytics:export:order'
-        # job JSON per export, expiring with the file (OrderExport.LIFETIME, 1 day)
-        job-key: 'analytics:export:order:job:'
-        # one running export per staff: <prefix><tenantId>:<staffId> = exportId
-        active-key: 'analytics:export:order:active:'
-        # safety net if a worker dies without releasing the slot
-        active-ttl: 1h
-        reclaim:
-          # an export still pending this long is assumed dead and re-run on another instance; keep it above the
-          # slowest export
-          min-idle: 15m
-          # the use case gives up after OrderExport.MAX_ATTEMPTS (3) runs; this only dead-letters unreadable entries
-          max-deliveries: 5
-      promotion:
-        # same shape as export.order, with its own stream, job keys and per-staff slot
-        stream-key: 'analytics:export:promotion'
-        job-key: 'analytics:export:promotion:job:'
-        active-key: 'analytics:export:promotion:active:'
-        active-ttl: 1h
-        reclaim:
-          min-idle: 15m
-          max-deliveries: 5
+      # one Redis stream for every export kind (same consumer group and consumer name as the event streams); the job
+      # JSON says which kind an export is
+      stream-key: 'analytics:export'
+      # job JSON per export, expiring with the file (Export.LIFETIME, 1 day)
+      job-key: 'analytics:export:job:'
+      # one running export per staff and kind: <prefix><KIND>:<tenantId>:<staffId> = exportId
+      active-key: 'analytics:export:active:'
+      # safety net if a worker dies without releasing the slot
+      active-ttl: 1h
+      reclaim:
+        # an export still pending this long is assumed dead and re-run on another instance; keep it above the
+        # slowest export
+        min-idle: 15m
+        # the use case gives up after Export.MAX_ATTEMPTS (3) runs; this only dead-letters unreadable entries
+        max-deliveries: 5
   notification:
     stream:
       staff:
