@@ -3,7 +3,6 @@ package com.ferry.notification.domain;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
-import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -21,6 +20,7 @@ public enum EmailType{
 	TENANT_REGISTRATION((short) 1),
 	FORGOTTEN_PASSWORD((short) 2),
 	PASSWORD_CHANGED((short) 3),
+	ORDER_COMPLETED((short) 4),
 	;
 
 	private static final Map<Short,EmailType> EMAIL_TYPE_MAP = Map.copyOf(Stream.of(EmailType.values())

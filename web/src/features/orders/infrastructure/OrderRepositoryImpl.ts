@@ -332,6 +332,7 @@ export class OrderRepositoryImpl implements OrderRepository {
 			customerId: input.customerId,
 			customerName: input.customerName,
 			customerPhone: input.customerPhone,
+			customerEmail: input.customerEmail,
 			customerAddress: input.customerAddress,
 			serviceId: input.serviceId,
 			items: input.items.map((i) => ({

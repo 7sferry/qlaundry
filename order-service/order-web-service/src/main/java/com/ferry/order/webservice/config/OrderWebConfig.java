@@ -84,6 +84,16 @@ import com.ferry.order.core.service.update.LaundryServiceUpdateUseCase;
 import com.ferry.order.core.tools.OrderAttachmentStorage;
 import com.ferry.order.gateway.analytics.*;
 import com.ferry.order.gateway.analytics.repository.OrderAnalyticsEventJpaRepository;
+import com.ferry.order.core.email.OrderEmailPublisher;
+import com.ferry.order.core.email.sweep.DefaultOrderEmailOutboxSweepUseCase;
+import com.ferry.order.core.email.sweep.OrderEmailOutboxSweepGateway;
+import com.ferry.order.core.email.sweep.OrderEmailOutboxSweepUseCase;
+import com.ferry.order.gateway.email.DefaultOrderEmailStreamWriter;
+import com.ferry.order.gateway.email.JpaOrderEmailOutboxSweepGateway;
+import com.ferry.order.gateway.email.OrderEmailStreamWriter;
+import com.ferry.order.gateway.email.RedisOrderEmailPublisher;
+import com.ferry.order.gateway.email.repository.OrderEmailTriggerJpaRepository;
+import com.ferry.order.webservice.email.sweep.OrderEmailOutboxScheduler;
 import com.ferry.order.gateway.notification.DefaultOrderNotificationStreamWriter;
 import com.ferry.order.gateway.notification.JpaOrderNotificationOutboxSweepGateway;
 import com.ferry.order.gateway.notification.OrderNotificationStreamWriter;
@@ -568,8 +578,10 @@ public class OrderWebConfig{
 	@Bean
 	OrderCompleteUseCase orderCompleteUseCase(OrderCompleteGateway orderCompleteGateway,
 	                                          OrderAnalyticsPublisher analyticsEventPublisher,
-	                                          OrderAttachmentStorage orderAttachmentStorage){
-		return new DefaultOrderCompleteUseCase(orderCompleteGateway, analyticsEventPublisher, orderAttachmentStorage);
+	                                          OrderAttachmentStorage orderAttachmentStorage,
+	                                          OrderEmailPublisher emailPublisher){
+		return new DefaultOrderCompleteUseCase(orderCompleteGateway, analyticsEventPublisher, orderAttachmentStorage,
+				emailPublisher);
 	}
 
 	@Bean
@@ -687,6 +699,50 @@ public class OrderWebConfig{
 	@Lazy(false)
 	OrderNotificationOutboxScheduler notificationOutboxScheduler(OrderNotificationOutboxSweepUseCase notificationOutboxSweepUseCase){
 		OrderNotificationOutboxScheduler scheduler = new OrderNotificationOutboxScheduler(notificationOutboxSweepUseCase);
+		Thread.startVirtualThread(scheduler::sweep);
+		return scheduler;
+	}
+
+	@Bean
+	OrderEmailStreamWriter emailStreamWriter(StringRedisTemplate stringRedisTemplate,
+	                                         OrderEmailTriggerJpaRepository emailTriggerJpaRepository,
+	                                         PlatformTransactionManager transactionManager,
+	                                         @Value("${app.notification.stream.email.key}") String streamKeyPrefix){
+		return new DefaultOrderEmailStreamWriter(stringRedisTemplate, emailTriggerJpaRepository, transactionManager,
+				streamKeyPrefix);
+	}
+
+	@Bean
+	OrderEmailPublisher emailPublisher(OrderEmailTriggerJpaRepository emailTriggerJpaRepository,
+	                                   OrderEmailStreamWriter emailStreamWriter,
+	                                   IdGenerator idGenerator,
+	                                   JsonManager jsonManager,
+	                                   CryptoTool cryptoTool,
+	                                   PlatformTransactionManager transactionManager){
+		return new RedisOrderEmailPublisher(emailTriggerJpaRepository, emailStreamWriter, idGenerator, jsonManager,
+				cryptoTool, transactionManager);
+	}
+
+	@Bean
+	OrderEmailOutboxSweepGateway emailOutboxSweepGateway(OrderEmailTriggerJpaRepository emailTriggerJpaRepository,
+	                                                     OrderEmailStreamWriter emailStreamWriter,
+	                                                     CryptoTool cryptoTool,
+	                                                     PlatformTransactionManager transactionManager){
+		return new JpaOrderEmailOutboxSweepGateway(emailTriggerJpaRepository, emailStreamWriter, cryptoTool,
+				transactionManager);
+	}
+
+	@Bean
+	OrderEmailOutboxSweepUseCase emailOutboxSweepUseCase(OrderEmailOutboxSweepGateway emailOutboxSweepGateway,
+	                                                     @Value("${app.notification.email-outbox.grace-period}") Duration gracePeriod,
+	                                                     @Value("${app.notification.email-outbox.sweep-batch-size}") int sweepBatchSize){
+		return new DefaultOrderEmailOutboxSweepUseCase(emailOutboxSweepGateway, gracePeriod, sweepBatchSize);
+	}
+
+	@Bean
+	@Lazy(false)
+	OrderEmailOutboxScheduler emailOutboxScheduler(OrderEmailOutboxSweepUseCase emailOutboxSweepUseCase){
+		OrderEmailOutboxScheduler scheduler = new OrderEmailOutboxScheduler(emailOutboxSweepUseCase);
 		Thread.startVirtualThread(scheduler::sweep);
 		return scheduler;
 	}

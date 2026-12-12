@@ -3,6 +3,9 @@ package com.ferry.order.core.order.complete;
 import com.ferry.order.core.analytics.OrderAnalyticsEvent;
 import com.ferry.order.core.analytics.OrderAnalyticsPublisher;
 import com.ferry.order.core.analytics.OrderAnalyticsMessage;
+import com.ferry.order.core.email.OrderCompletedEmailMessage;
+import com.ferry.order.core.email.OrderEmailDraft;
+import com.ferry.order.core.email.OrderEmailPublisher;
 import com.ferry.order.core.tools.OrderAttachmentStorage;
 import com.ferry.order.domain.attachment.OrderAttachment;
 import com.ferry.order.domain.attachment.OrderAttachmentKey;
@@ -10,12 +13,15 @@ import com.ferry.order.domain.attachment.OrderAttachmentObject;
 import com.ferry.order.domain.attachment.OrderAttachmentType;
 import com.ferry.order.domain.analytics.OrderAnalyticsAggregate;
 import com.ferry.order.domain.analytics.OrderAnalyticsEventType;
+import com.ferry.order.domain.common.Email;
 import com.ferry.order.domain.common.FullName;
 import com.ferry.order.domain.common.Money;
 import com.ferry.order.domain.common.Phone;
 import com.ferry.order.domain.common.exception.InvalidOrderAttachmentException;
 import com.ferry.order.domain.common.exception.InvalidOrderStatusException;
 import com.ferry.order.domain.common.exception.NotFoundException;
+import com.ferry.order.domain.email.OrderEmailTrigger;
+import com.ferry.order.domain.email.OrderEmailTriggerType;
 import com.ferry.order.domain.order.Order;
 import com.ferry.order.domain.order.OrderId;
 import com.ferry.order.domain.order.OrderNumber;
@@ -37,6 +43,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Optional;
 
 import static org.assertj.core.api.BDDSoftAssertions.thenSoftly;
@@ -68,6 +75,10 @@ class DefaultOrderCompleteUseCaseTest{
 	OrderAnalyticsPublisher publisher;
 	@Mock
 	OrderAttachmentStorage attachmentStorage;
+	@Mock
+	OrderEmailPublisher emailPublisher;
+	@Captor
+	ArgumentCaptor<OrderEmailDraft> emailCaptor;
 	@Captor
 	ArgumentCaptor<OrderAttachment> attachmentCaptor;
 	@Captor
@@ -232,6 +243,125 @@ class DefaultOrderCompleteUseCaseTest{
 			softly.then(saved.updatedBy()).isEqualTo(STAFF_ID);
 			softly.then(responseCaptor.getValue().order().status()).isEqualTo(OrderStatus.COMPLETED);
 		});
+	}
+
+	@Test
+	void givenCustomerWithEmail_whenCompleting_thenQueuesTheOrderCompletedEmail(){
+		Instant now = Instant.now();
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.tenantName("Laundry Kenanga")
+				.timeZone(ZoneId.of("Asia/Makassar"))
+				.role(StaffRole.STAFF)
+				.build();
+		Order order = Order.builder()
+				.id(ORDER_ID)
+				.orderNumber(new OrderNumber(ORDER_NUMBER))
+				.tenantId(TENANT_ID)
+				.customerName(new FullName("dewi lestari"))
+				.customerPhone(new Phone("+6281344556677"))
+				.customerEmail(new Email("dewi.lestari@mailku.id"))
+				.serviceId("01SERVICEKILOAN0000000000")
+				.serviceName("Cuci Kiloan")
+				.unit(ServiceUnit.ITEM)
+				.unitPrice(Money.of(8000L))
+				.quantity(4)
+				.subtotal(Money.of(32000L))
+				.discount(Money.ZERO)
+				.totalPrice(Money.of(32000L))
+				.priority(OrderPriority.NORMAL)
+				.paymentMethod(PaymentMethod.CASH)
+				.paymentStatus(PaymentStatus.PAID)
+				.status(OrderStatus.READY)
+				.pickupAt(now)
+				.estimatedDeliveryAt(now.plusSeconds(86400))
+				.deleted(false)
+				.createdAt(now)
+				.createdBy(STAFF_ID)
+				.updatedAt(now)
+				.updatedBy(STAFF_ID)
+				.build();
+		OrderEmailTrigger trigger = OrderEmailTrigger.create(OrderEmailTriggerType.ORDER_COMPLETED, TENANT_ID,
+				ORDER_ID, new Email("dewi.lestari@mailku.id"), "{}", STAFF_ID);
+		willReturn(Optional.of(order)).given(gateway)
+				.findById(any(OrderId.class), any(TenantId.class));
+		willAnswer(invocation -> invocation.<Order>getArgument(0)).given(gateway)
+				.save(any(Order.class));
+		willReturn(trigger).given(emailPublisher)
+				.save(any(OrderEmailDraft.class));
+
+		useCase.execute(new OrderCompleteRequest(ORDER_ID, null, null), principal, presenter);
+
+		then(emailPublisher).should()
+				.save(emailCaptor.capture());
+		then(emailPublisher).should()
+				.publish(trigger);
+
+		OrderEmailDraft draft = emailCaptor.getValue();
+		OrderCompletedEmailMessage message = (OrderCompletedEmailMessage) draft.payload();
+
+		thenSoftly(softly -> {
+			softly.then(draft.type()).isEqualTo(OrderEmailTriggerType.ORDER_COMPLETED);
+			softly.then(draft.tenantId()).isEqualTo(TENANT_ID);
+			softly.then(draft.referenceId()).isEqualTo(ORDER_ID);
+			softly.then(draft.recipient().value()).isEqualTo("dewi.lestari@mailku.id");
+			softly.then(draft.actor()).isEqualTo(STAFF_ID);
+			softly.then(message.orderNumber()).isEqualTo(ORDER_NUMBER);
+			softly.then(message.tenantName()).isEqualTo("Laundry Kenanga");
+			softly.then(message.customerName()).isEqualTo("dewi lestari");
+			softly.then(message.serviceName()).isEqualTo("Cuci Kiloan");
+			softly.then(message.totalPrice()).isEqualByComparingTo("32000");
+			softly.then(message.completedAt()).isPositive();
+			softly.then(message.timeZone()).isEqualTo("Asia/Makassar");
+		});
+	}
+
+	@Test
+	void givenWalkInWithoutEmail_whenCompleting_thenQueuesNoEmail(){
+		Instant now = Instant.now();
+		OrderAuthPrincipal principal = OrderAuthPrincipal.builder()
+				.userId(STAFF_ID)
+				.tenantId(TENANT_ID)
+				.tenantName("Laundry Kenanga")
+				.role(StaffRole.STAFF)
+				.build();
+		Order order = Order.builder()
+				.id(ORDER_ID)
+				.orderNumber(new OrderNumber(ORDER_NUMBER))
+				.tenantId(TENANT_ID)
+				.customerName(new FullName("agus salim"))
+				.customerPhone(new Phone("+6281566778899"))
+				.serviceId("01SERVICESETRIKA000000000")
+				.serviceName("Setrika Satuan")
+				.unit(ServiceUnit.ITEM)
+				.unitPrice(Money.of(5000L))
+				.quantity(2)
+				.subtotal(Money.of(10000L))
+				.discount(Money.ZERO)
+				.totalPrice(Money.of(10000L))
+				.priority(OrderPriority.NORMAL)
+				.paymentMethod(PaymentMethod.CASH)
+				.paymentStatus(PaymentStatus.PAID)
+				.status(OrderStatus.READY)
+				.pickupAt(now)
+				.estimatedDeliveryAt(now.plusSeconds(86400))
+				.deleted(false)
+				.createdAt(now)
+				.createdBy(STAFF_ID)
+				.updatedAt(now)
+				.updatedBy(STAFF_ID)
+				.build();
+		willReturn(Optional.of(order)).given(gateway)
+				.findById(any(OrderId.class), any(TenantId.class));
+		willAnswer(invocation -> invocation.<Order>getArgument(0)).given(gateway)
+				.save(any(Order.class));
+
+		useCase.execute(new OrderCompleteRequest(ORDER_ID, null, null), principal, presenter);
+
+		then(emailPublisher).shouldHaveNoInteractions();
+		then(presenter).should()
+				.present(any(OrderCompleteResponse.class));
 	}
 
 	@Test

@@ -9,6 +9,7 @@ import {
 	ArrowRight,
 	Check,
 	GripVertical,
+	Mail,
 	MapPin,
 	Minus,
 	Phone,
@@ -121,6 +122,7 @@ export default function CreateOrderPage() {
 	const [form, setForm] = useState({
 		customerName: '',
 		customerPhone: '',
+		customerEmail: '',
 		customerAddress: '',
 		pickupDate: nowLocalDatetime(),
 		estimatedDelivery: '',
@@ -133,7 +135,7 @@ export default function CreateOrderPage() {
 
 	// Editing a customer field by hand after picking a match means the order no longer maps 1:1
 	// to that customer record, so the link is dropped and the fields become a plain walk-in entry.
-	const updateCustomerField = (key: 'customerName' | 'customerPhone' | 'customerAddress') => (
+	const updateCustomerField = (key: 'customerName' | 'customerPhone' | 'customerEmail' | 'customerAddress') => (
 		e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
 	) => {
 		setSelectedCustomerId(undefined);
@@ -299,6 +301,7 @@ export default function CreateOrderPage() {
 			...prev,
 			customerName: customer.fullName,
 			customerPhone: customer.phone,
+			customerEmail: customer.email ?? '',
 			customerAddress: customer.address,
 		}));
 		setSelectedCustomerId(customer.id);
@@ -326,6 +329,7 @@ export default function CreateOrderPage() {
 			const customer = await createCustomer({
 				fullName: form.customerName,
 				phone: form.customerPhone,
+				email: form.customerEmail.trim() || undefined,
 				address: form.customerAddress,
 			});
 			setSelectedCustomerId(customer.id);
@@ -349,6 +353,7 @@ export default function CreateOrderPage() {
 				customerId,
 				customerName: form.customerName,
 				customerPhone: form.customerPhone,
+				customerEmail: form.customerEmail.trim() || undefined,
 				customerAddress: form.customerAddress,
 				serviceId: service.id,
 				items,
@@ -533,6 +538,18 @@ export default function CreateOrderPage() {
 									</div>
 								</Field>
 							</div>
+							<Field label="Email" htmlFor="custEmail" hint="Optional — the customer is emailed when the order is completed">
+								<div className="input-with-icon">
+									<Mail size={16}/>
+									<Input
+										id="custEmail"
+										type="email"
+										value={form.customerEmail}
+										onChange={updateCustomerField('customerEmail')}
+										placeholder="name@example.com"
+									/>
+								</div>
+							</Field>
 							<Field label="Pickup address" htmlFor="custAddr">
 								<div className="input-with-icon">
 									<MapPin size={16}/>

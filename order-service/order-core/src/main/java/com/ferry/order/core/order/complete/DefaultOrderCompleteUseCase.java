@@ -3,6 +3,9 @@ package com.ferry.order.core.order.complete;
 import com.ferry.order.core.analytics.OrderAnalyticsEvent;
 import com.ferry.order.core.analytics.OrderAnalyticsPublisher;
 import com.ferry.order.core.analytics.OrderAnalyticsMessage;
+import com.ferry.order.core.email.OrderCompletedEmailMessage;
+import com.ferry.order.core.email.OrderEmailDraft;
+import com.ferry.order.core.email.OrderEmailPublisher;
 import com.ferry.order.core.tools.OrderAttachmentStorage;
 import com.ferry.order.domain.attachment.OrderAttachment;
 import com.ferry.order.domain.attachment.OrderAttachmentFile;
@@ -34,6 +37,7 @@ public class DefaultOrderCompleteUseCase implements OrderCompleteUseCase{
 	private final OrderCompleteGateway gateway;
 	private final OrderAnalyticsPublisher publisher;
 	private final OrderAttachmentStorage attachmentStorage;
+	private final OrderEmailPublisher emailPublisher;
 
 	@Override
 	public void execute(OrderCompleteRequest request, OrderAuthPrincipal principal, OrderCompletePresenter presenter){
@@ -54,6 +58,10 @@ public class DefaultOrderCompleteUseCase implements OrderCompleteUseCase{
 		publisher.publish(publisher.save(OrderAnalyticsEvent.order(OrderAnalyticsEventType.ORDER_STATUS_CHANGED,
 				OrderAnalyticsMessage.from(saved, gateway.findItemsByOrderId(orderId),
 						gateway.findPromotionsByOrderId(orderId)), principal.userId())));
+		if(saved.customerEmail() != null){
+			emailPublisher.publish(emailPublisher.save(OrderEmailDraft.orderCompleted(
+					OrderCompletedEmailMessage.from(saved, principal), saved.customerEmail(), principal.userId())));
+		}
 		presenter.present(new OrderCompleteResponse(saved));
 	}
 

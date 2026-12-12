@@ -93,6 +93,7 @@ export interface CreateOrderInput {
 	customerId?: string;
 	customerName: string;
 	customerPhone: string;
+	customerEmail?: string;
 	customerAddress: string;
 	serviceId: string;
 	items: ClothingItem[];

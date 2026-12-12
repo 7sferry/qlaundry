@@ -1,6 +1,7 @@
 package com.ferry.notification.webservice.config;
 
 import com.ferry.notification.core.email.forgottenpassword.ForgottenPasswordEmailUseCase;
+import com.ferry.notification.core.email.ordercompleted.OrderCompletedEmailUseCase;
 import com.ferry.notification.core.email.passwordchanged.PasswordChangedEmailUseCase;
 import com.ferry.notification.core.email.tenantregistration.TenantRegistrationEmailUseCase;
 import com.ferry.notification.core.staffnotification.assigned.StaffAssignedNotificationUseCase;
@@ -9,6 +10,7 @@ import com.ferry.notification.core.staffnotification.promotionexportfinished.Pro
 import com.ferry.notification.domain.staffnotification.StaffNotificationType;
 import com.ferry.notification.domain.EmailType;
 import com.ferry.notification.webservice.email.forgottenpassword.ForgottenPasswordEmailStreamListener;
+import com.ferry.notification.webservice.email.ordercompleted.OrderCompletedEmailStreamListener;
 import com.ferry.notification.webservice.email.passwordchanged.PasswordChangedEmailStreamListener;
 import com.ferry.notification.webservice.email.streamtrim.EmailStreamTrimScheduler;
 import com.ferry.notification.webservice.email.tenantregistration.TenantRegistrationEmailStreamListener;
@@ -83,18 +85,30 @@ public class NotificationStreamConfig{
 				stringRedisTemplate, streamKeyPrefix + EmailType.PASSWORD_CHANGED.name(), group);
 	}
 
+	@Bean
+	OrderCompletedEmailStreamListener orderCompletedEmailStreamListener(OrderCompletedEmailUseCase orderCompletedEmailUseCase,
+	                                                                    JsonManager jsonManager,
+	                                                                    StringRedisTemplate stringRedisTemplate,
+	                                                                    @Value("${app.notification.stream.email.key}") String streamKeyPrefix,
+	                                                                    @Value("${app.notification.stream.email.group}") String group){
+		return new OrderCompletedEmailStreamListener(orderCompletedEmailUseCase, jsonManager,
+				stringRedisTemplate, streamKeyPrefix + EmailType.ORDER_COMPLETED.name(), group);
+	}
+
 	@Bean(destroyMethod = "stop")
 	StreamMessageListenerContainer<String, MapRecord<String, String, String>> emailListenerContainer(
 			RedisConnectionFactory redisConnectionFactory, StringRedisTemplate stringRedisTemplate,
 			TenantRegistrationEmailStreamListener tenantRegistrationEmailStreamListener,
 			ForgottenPasswordEmailStreamListener forgottenPasswordEmailStreamListener,
 			PasswordChangedEmailStreamListener passwordChangedEmailStreamListener,
+			OrderCompletedEmailStreamListener orderCompletedEmailStreamListener,
 			@Value("${app.notification.stream.email.key}") String streamKeyPrefix,
 			@Value("${app.notification.stream.email.group}") String group,
 			@Value("${app.notification.stream.email.consumer}") String consumer){
 		List<String> streamKeys = List.of(streamKeyPrefix + EmailType.TENANT_REGISTRATION.name(),
 				streamKeyPrefix + EmailType.FORGOTTEN_PASSWORD.name(),
-				streamKeyPrefix + EmailType.PASSWORD_CHANGED.name());
+				streamKeyPrefix + EmailType.PASSWORD_CHANGED.name(),
+				streamKeyPrefix + EmailType.ORDER_COMPLETED.name());
 		StreamMessageListenerContainerOptions<String, MapRecord<String, String, String>> options =
 				StreamMessageListenerContainerOptions.builder()
 						.pollTimeout(Duration.ofSeconds(1))
@@ -108,6 +122,8 @@ public class NotificationStreamConfig{
 				consumer, forgottenPasswordEmailStreamListener);
 		subscribe(container, stringRedisTemplate, streamKeyPrefix + EmailType.PASSWORD_CHANGED.name(), group,
 				consumer, passwordChangedEmailStreamListener);
+		subscribe(container, stringRedisTemplate, streamKeyPrefix + EmailType.ORDER_COMPLETED.name(), group,
+				consumer, orderCompletedEmailStreamListener);
 		container.start();
 		return container;
 	}
@@ -262,7 +278,8 @@ public class NotificationStreamConfig{
 	                                                   @Value("${app.notification.stream.staff.key}") String staffStreamKeyPrefix,
 	                                                   @Value("${app.notification.stream.email.retention-days}") long retentionDays){
 		List<String> streamKeys = Stream.concat(
-				Stream.of(EmailType.TENANT_REGISTRATION, EmailType.FORGOTTEN_PASSWORD, EmailType.PASSWORD_CHANGED)
+				Stream.of(EmailType.TENANT_REGISTRATION, EmailType.FORGOTTEN_PASSWORD, EmailType.PASSWORD_CHANGED,
+								EmailType.ORDER_COMPLETED)
 						.map(type -> streamKeyPrefix + type.name()),
 				Stream.of(StaffNotificationType.values()).map(type -> staffStreamKeyPrefix + type.name()))
 				.toList();

@@ -55,6 +55,11 @@ INSERT INTO notification_types (id, name) VALUES (1, 'ORDER_STAFF_ASSIGNED');
 INSERT INTO notification_event_statuses (id, name) VALUES (1, 'CREATED');
 INSERT INTO notification_event_statuses (id, name) VALUES (2, 'PUBLISHED');
 
+INSERT INTO email_trigger_types (id, name) VALUES (1, 'ORDER_COMPLETED');
+
+INSERT INTO email_trigger_statuses (id, name) VALUES (1, 'CREATED');
+INSERT INTO email_trigger_statuses (id, name) VALUES (2, 'PUBLISHED');
+
 INSERT INTO machine_types (id, name) VALUES (1, 'WASHER');
 INSERT INTO machine_types (id, name) VALUES (2, 'DRYER');
 INSERT INTO machine_types (id, name) VALUES (3, 'IRONER');

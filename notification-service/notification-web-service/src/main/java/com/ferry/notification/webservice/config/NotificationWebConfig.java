@@ -4,6 +4,9 @@ import com.ferry.notification.core.email.forgottenpassword.DefaultForgottenPassw
 import com.ferry.notification.core.email.forgottenpassword.ForgottenPasswordEmailComposer;
 import com.ferry.notification.core.email.forgottenpassword.ForgottenPasswordEmailUseCase;
 import com.ferry.notification.core.email.history.EmailHistoryGateway;
+import com.ferry.notification.core.email.ordercompleted.DefaultOrderCompletedEmailUseCase;
+import com.ferry.notification.core.email.ordercompleted.OrderCompletedEmailComposer;
+import com.ferry.notification.core.email.ordercompleted.OrderCompletedEmailUseCase;
 import com.ferry.notification.core.email.passwordchanged.DefaultPasswordChangedEmailUseCase;
 import com.ferry.notification.core.email.passwordchanged.PasswordChangedEmailComposer;
 import com.ferry.notification.core.email.passwordchanged.PasswordChangedEmailUseCase;
@@ -18,11 +21,11 @@ import com.ferry.notification.core.staffnotification.exportfinished.DefaultOrder
 import com.ferry.notification.core.staffnotification.exportfinished.OrderExportNotificationGateway;
 import com.ferry.notification.core.staffnotification.exportfinished.OrderExportNotificationUseCase;
 import com.ferry.notification.core.staffnotification.list.DefaultStaffNotificationListUseCase;
+import com.ferry.notification.core.staffnotification.list.StaffNotificationListGateway;
+import com.ferry.notification.core.staffnotification.list.StaffNotificationListUseCase;
 import com.ferry.notification.core.staffnotification.promotionexportfinished.DefaultPromotionExportNotificationUseCase;
 import com.ferry.notification.core.staffnotification.promotionexportfinished.PromotionExportNotificationGateway;
 import com.ferry.notification.core.staffnotification.promotionexportfinished.PromotionExportNotificationUseCase;
-import com.ferry.notification.core.staffnotification.list.StaffNotificationListGateway;
-import com.ferry.notification.core.staffnotification.list.StaffNotificationListUseCase;
 import com.ferry.notification.core.staffnotification.push.StaffNotificationPushGateway;
 import com.ferry.notification.core.staffnotification.read.DefaultStaffNotificationReadUseCase;
 import com.ferry.notification.core.staffnotification.read.StaffNotificationReadGateway;
@@ -33,21 +36,10 @@ import com.ferry.notification.core.staffnotification.readall.StaffNotificationRe
 import com.ferry.notification.core.staffnotification.unreadcount.DefaultStaffNotificationUnreadCountUseCase;
 import com.ferry.notification.core.staffnotification.unreadcount.StaffNotificationUnreadCountGateway;
 import com.ferry.notification.core.staffnotification.unreadcount.StaffNotificationUnreadCountUseCase;
-import com.ferry.notification.gateway.email.JpaEmailHistoryGateway;
-import com.ferry.notification.gateway.email.SmtpEmailSendGateway;
-import com.ferry.notification.gateway.email.ThymeleafForgottenPasswordEmailComposer;
-import com.ferry.notification.gateway.email.ThymeleafPasswordChangedEmailComposer;
-import com.ferry.notification.gateway.email.ThymeleafTenantRegistrationEmailComposer;
+import com.ferry.notification.gateway.email.*;
 import com.ferry.notification.gateway.email.entity.EmailNotificationJpa;
 import com.ferry.notification.gateway.email.repository.EmailNotificationJpaRepository;
-import com.ferry.notification.gateway.staffnotification.JpaOrderExportNotificationGateway;
-import com.ferry.notification.gateway.staffnotification.JpaPromotionExportNotificationGateway;
-import com.ferry.notification.gateway.staffnotification.JpaStaffAssignedNotificationGateway;
-import com.ferry.notification.gateway.staffnotification.JpaStaffNotificationListGateway;
-import com.ferry.notification.gateway.staffnotification.JpaStaffNotificationReadAllGateway;
-import com.ferry.notification.gateway.staffnotification.JpaStaffNotificationReadGateway;
-import com.ferry.notification.gateway.staffnotification.JpaStaffNotificationUnreadCountGateway;
-import com.ferry.notification.gateway.staffnotification.RedisStaffNotificationPushGateway;
+import com.ferry.notification.gateway.staffnotification.*;
 import com.ferry.notification.gateway.staffnotification.repository.StaffNotificationJpaRepository;
 import com.ferry.notification.webservice.staffnotification.stream.DefaultStaffNotificationSseHub;
 import com.ferry.notification.webservice.staffnotification.stream.StaffNotificationSseHeartbeatScheduler;
@@ -66,7 +58,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.context.annotation.Profile;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.thymeleaf.ITemplateEngine;
@@ -179,6 +170,18 @@ public class NotificationWebConfig{
 	                                                        EmailSendGateway emailSendGateway,
 	                                                        EmailHistoryGateway emailHistoryGateway){
 		return new DefaultPasswordChangedEmailUseCase(passwordChangedEmailComposer, emailSendGateway, emailHistoryGateway);
+	}
+
+	@Bean
+	OrderCompletedEmailComposer orderCompletedEmailComposer(ITemplateEngine emailTemplateEngine){
+		return new ThymeleafOrderCompletedEmailComposer(emailTemplateEngine);
+	}
+
+	@Bean
+	OrderCompletedEmailUseCase orderCompletedEmailUseCase(OrderCompletedEmailComposer orderCompletedEmailComposer,
+	                                                      EmailSendGateway emailSendGateway,
+	                                                      EmailHistoryGateway emailHistoryGateway){
+		return new DefaultOrderCompletedEmailUseCase(orderCompletedEmailComposer, emailSendGateway, emailHistoryGateway);
 	}
 
 	@Bean
