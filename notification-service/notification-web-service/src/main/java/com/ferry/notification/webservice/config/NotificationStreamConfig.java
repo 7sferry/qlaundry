@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.data.redis.RedisSystemException;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.stream.Consumer;
@@ -112,6 +113,7 @@ public class NotificationStreamConfig{
 		StreamMessageListenerContainerOptions<String, MapRecord<String, String, String>> options =
 				StreamMessageListenerContainerOptions.builder()
 						.pollTimeout(Duration.ofSeconds(1))
+						.executor(virtualThreadExecutor("notification-email-stream-"))
 						.errorHandler(error -> handlePollError(error, stringRedisTemplate, streamKeys, group))
 						.build();
 		StreamMessageListenerContainer<String, MapRecord<String, String, String>> container =
@@ -205,6 +207,7 @@ public class NotificationStreamConfig{
 		StreamMessageListenerContainerOptions<String, MapRecord<String, String, String>> options =
 				StreamMessageListenerContainerOptions.builder()
 						.pollTimeout(Duration.ofSeconds(1))
+						.executor(virtualThreadExecutor("notification-staff-stream-"))
 						.errorHandler(error -> handlePollError(error, stringRedisTemplate, streamKeys, group))
 						.build();
 		StreamMessageListenerContainer<String, MapRecord<String, String, String>> container =
@@ -235,8 +238,15 @@ public class NotificationStreamConfig{
 	                                                                     @Value("${app.notification.push.channel}") String channel){
 		RedisMessageListenerContainer container = new RedisMessageListenerContainer();
 		container.setConnectionFactory(redisConnectionFactory);
+		container.setTaskExecutor(virtualThreadExecutor("notification-staff-push-"));
 		container.addMessageListener(staffNotificationPushSubscriber, new ChannelTopic(channel));
 		return container;
+	}
+
+	private static SimpleAsyncTaskExecutor virtualThreadExecutor(String threadNamePrefix){
+		SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor(threadNamePrefix);
+		executor.setVirtualThreads(true);
+		return executor;
 	}
 
 	private void subscribe(StreamMessageListenerContainer<String, MapRecord<String, String, String>> container,
