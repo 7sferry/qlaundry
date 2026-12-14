@@ -60,7 +60,9 @@ app:
       email:
         key: 'notification:email:'
         group: notification-service
-        consumer: notification-web-service-1
+        # unique per instance so a scaled-out service shares the group: explicit override, else the container/pod
+        # hostname (Docker, Kubernetes), else the Windows machine name, else a fixed dev name
+        consumer: ${APP_STREAM_CONSUMER:${HOSTNAME:${COMPUTERNAME:notification-web-service-1}}}
         retention-days: 7
         # daily XTRIM MINID cron for the email streams and the staff notification streams (see EmailStreamTrimScheduler)
         trim-cron: '0 30 3 * * *'
@@ -68,7 +70,19 @@ app:
         # must match app.notification.stream.staff.key in order- and analytics-service; full stream name is key + TYPE
         key: 'notification:staff:'
         group: notification-service
-        consumer: notification-web-service-1
+        consumer: ${APP_STREAM_CONSUMER:${HOSTNAME:${COMPUTERNAME:notification-web-service-1}}}
+      reclaim:
+        # an email or staff notification still pending this long (failed, or its instance died) is claimed and
+        # re-run by whichever instance's sweeper gets it first; the use cases skip what was already sent/saved
+        min-idle: 5m
+        # after this many deliveries the entry is copied to <stream>:dlq and acked
+        max-deliveries: 10
+        # XPENDING page size per stream, per tick
+        batch-size: 100
+        # @Scheduled reads this as a plain number of minutes (see NotificationStreamReclaimScheduler)
+        interval-minutes: 1
+        # a consumer with nothing pending and idle this long is removed from the group (a stopped or renamed instance)
+        consumer-max-idle: 1h
     push:
       # Redis pub/sub channel every instance listens on, so a notification reaches the instance holding the staff's
       # SSE connection whichever instance consumed the stream entry

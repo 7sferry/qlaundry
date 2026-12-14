@@ -193,6 +193,9 @@ Every secret in an `application*.yaml` is written as `${ENV_VAR:dev default}`, t
 | `MAIL_SENDER` | notification | From address of every email | placeholder |
 | `APP_CLICKHOUSE_PASSWORD` | analytics | ClickHouse password | `12345` |
 | `CLICKHOUSE_PASSWORD` | `analytics-service/docker-compose.yml` | the ClickHouse container's password; must equal `APP_CLICKHOUSE_PASSWORD` | `12345` |
+| `APP_STREAM_CONSUMER` | notification, analytics | this instance's consumer name in its Redis stream groups; must differ per instance | `HOSTNAME`, else `COMPUTERNAME`, else `notification-web-service-1` / `analytics-1` |
+
+**Running more than one instance** of notification- or analytics-service: each instance reads the streams under its own consumer name, so they share the work without stepping on each other. In Docker and Kubernetes the container hostname already differs per instance; on plain hosts where `HOSTNAME` is not exported, or with two instances on one machine, set `APP_STREAM_CONSUMER` per instance. Entries left pending by an instance that stopped are picked up by the others, and its consumer is removed from the group once it holds nothing and has been idle for an hour.
 
 Changing a crypto key or the token key on an existing database or session store makes the old data unreadable or the old tokens invalid; rotate them as the service READMEs describe instead of swapping them. `application-local.yaml` files are gitignored (`*local.*`), so real values for your own machine can sit there as defaults; never put them in `application.yaml`.
 

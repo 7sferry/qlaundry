@@ -16,7 +16,7 @@ Modules: `notification-domain`, `notification-core`, `notification-gateway`, `no
 
 Templates are in `notification-gateway/src/main/resources/templates/mail/`. The confirmation link points at the **frontend** (`app.notification.confirmation.base-url`, `https://localhost:8100` in dev), whose `/confirm-registration` page activates the tenant.
 
-- **Delivery**: user-service saves each email job in its own database first and publishes it only after that commit, so a job is never lost. A failed send stays pending in the stream's consumer group, and the consumer keeps running through Redis outages.
+- **Delivery**: user-service saves each email job in its own database first and publishes it only after that commit, so a job is never lost. A failed send stays pending in the stream's consumer group and is retried every 5 minutes, by whichever instance gets it first; after 10 attempts it moves to a dead-letter stream (`<stream>:dlq`). The consumer keeps running through Redis outages.
 - **Retention**: stream entries are trimmed after 7 days (`app.notification.stream.email.trim-cron`, `retention-days`). The durable record is user-service's `email_triggers` table.
 - **Privacy**: recipients are stored encrypted (AES-256-GCM, `app.crypto.*`) and never logged.
 
@@ -45,6 +45,10 @@ Each notification carries `type`, `referenceId` and `referenceNumber`: the order
 | `app.notification.sse.timeout` | `15m` | a stream is closed after this and the client reconnects |
 | `app.notification.sse.heartbeat-seconds` | `25` | keep-alive interval |
 | `app.notification.sse.max-connections-per-staff` | `5` | oldest tab gets an `evicted` event and is dropped beyond this |
+| `app.notification.stream.email.consumer` / `staff.consumer` | `APP_STREAM_CONSUMER`, else the hostname | consumer name, must differ per instance |
+| `app.notification.stream.reclaim.min-idle` / `max-deliveries` | `5m` / `10` | retry of a failed or abandoned entry, then dead-letter (`<stream>:dlq`) |
+| `app.notification.stream.reclaim.interval-minutes` / `batch-size` | `1` / `100` | sweeper cadence and pending entries read per stream per tick |
+| `app.notification.stream.reclaim.consumer-max-idle` | `1h` | an idle consumer with nothing pending is removed from the group |
 | `app.token.public-key` | dev key | Ed25519 public key, same as the other verify-only services |
 
 ## Setup

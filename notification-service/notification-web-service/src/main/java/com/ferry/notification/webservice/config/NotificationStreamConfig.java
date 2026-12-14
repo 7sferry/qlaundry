@@ -19,6 +19,7 @@ import com.ferry.notification.webservice.staffnotification.exportfinished.OrderE
 import com.ferry.notification.webservice.staffnotification.promotionexportfinished.PromotionExportNotificationStreamListener;
 import com.ferry.notification.webservice.staffnotification.stream.StaffNotificationPushSubscriber;
 import com.ferry.notification.webservice.staffnotification.stream.StaffNotificationSseHub;
+import com.ferry.notification.webservice.streamreclaim.NotificationStreamReclaimScheduler;
 import com.ferry.utils.json.JsonManager;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -44,7 +45,9 @@ import org.springframework.data.redis.stream.StreamMessageListenerContainer.Stre
 import org.springframework.data.redis.stream.StreamMessageListenerContainer.StreamReadRequest;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 /************************
@@ -227,6 +230,63 @@ public class NotificationStreamConfig{
 	}
 
 	@Bean
+	NotificationStreamReclaimScheduler emailStreamReclaimScheduler(StringRedisTemplate stringRedisTemplate,
+	                                                               TenantRegistrationEmailStreamListener tenantRegistrationEmailStreamListener,
+	                                                               ForgottenPasswordEmailStreamListener forgottenPasswordEmailStreamListener,
+	                                                               PasswordChangedEmailStreamListener passwordChangedEmailStreamListener,
+	                                                               OrderCompletedEmailStreamListener orderCompletedEmailStreamListener,
+	                                                               @Value("${app.notification.stream.email.key}") String streamKeyPrefix,
+	                                                               @Value("${app.notification.stream.email.group}") String group,
+	                                                               @Value("${app.notification.stream.email.consumer}") String consumer,
+	                                                               @Value("${app.notification.stream.reclaim.max-deliveries}") int maxDeliveries,
+	                                                               @Value("${app.notification.stream.reclaim.min-idle}") Duration reclaimMinIdle,
+	                                                               @Value("${app.notification.stream.reclaim.batch-size}") long reclaimBatchSize,
+	                                                               @Value("${app.notification.stream.reclaim.consumer-max-idle}") Duration consumerMaxIdle){
+		Map<String, StreamListener<String, MapRecord<String, String, String>>> listenersByStream = new LinkedHashMap<>();
+		listenersByStream.put(streamKeyPrefix + EmailType.TENANT_REGISTRATION.name(),
+				tenantRegistrationEmailStreamListener);
+		listenersByStream.put(streamKeyPrefix + EmailType.FORGOTTEN_PASSWORD.name(),
+				forgottenPasswordEmailStreamListener);
+		listenersByStream.put(streamKeyPrefix + EmailType.PASSWORD_CHANGED.name(), passwordChangedEmailStreamListener);
+		listenersByStream.put(streamKeyPrefix + EmailType.ORDER_COMPLETED.name(), orderCompletedEmailStreamListener);
+		return new NotificationStreamReclaimScheduler(stringRedisTemplate, listenersByStream, group, consumer,
+				maxDeliveries, reclaimMinIdle, reclaimBatchSize, consumerMaxIdle);
+	}
+
+	@Bean
+	NotificationStreamReclaimScheduler staffNotificationStreamReclaimScheduler(StringRedisTemplate stringRedisTemplate,
+	                                                                           StaffAssignedNotificationStreamListener staffAssignedNotificationStreamListener,
+	                                                                           @Qualifier("orderExportReadyNotificationStreamListener")
+	                                                                           OrderExportNotificationStreamListener orderExportReadyNotificationStreamListener,
+	                                                                           @Qualifier("orderExportFailedNotificationStreamListener")
+	                                                                           OrderExportNotificationStreamListener orderExportFailedNotificationStreamListener,
+	                                                                           @Qualifier("promotionExportReadyNotificationStreamListener")
+	                                                                           PromotionExportNotificationStreamListener promotionExportReadyNotificationStreamListener,
+	                                                                           @Qualifier("promotionExportFailedNotificationStreamListener")
+	                                                                           PromotionExportNotificationStreamListener promotionExportFailedNotificationStreamListener,
+	                                                                           @Value("${app.notification.stream.staff.key}") String streamKeyPrefix,
+	                                                                           @Value("${app.notification.stream.staff.group}") String group,
+	                                                                           @Value("${app.notification.stream.staff.consumer}") String consumer,
+	                                                                           @Value("${app.notification.stream.reclaim.max-deliveries}") int maxDeliveries,
+	                                                                           @Value("${app.notification.stream.reclaim.min-idle}") Duration reclaimMinIdle,
+	                                                                           @Value("${app.notification.stream.reclaim.batch-size}") long reclaimBatchSize,
+	                                                                           @Value("${app.notification.stream.reclaim.consumer-max-idle}") Duration consumerMaxIdle){
+		Map<String, StreamListener<String, MapRecord<String, String, String>>> listenersByStream = new LinkedHashMap<>();
+		listenersByStream.put(streamKeyPrefix + StaffNotificationType.ORDER_STAFF_ASSIGNED.name(),
+				staffAssignedNotificationStreamListener);
+		listenersByStream.put(streamKeyPrefix + StaffNotificationType.ORDER_EXPORT_READY.name(),
+				orderExportReadyNotificationStreamListener);
+		listenersByStream.put(streamKeyPrefix + StaffNotificationType.ORDER_EXPORT_FAILED.name(),
+				orderExportFailedNotificationStreamListener);
+		listenersByStream.put(streamKeyPrefix + StaffNotificationType.PROMOTION_EXPORT_READY.name(),
+				promotionExportReadyNotificationStreamListener);
+		listenersByStream.put(streamKeyPrefix + StaffNotificationType.PROMOTION_EXPORT_FAILED.name(),
+				promotionExportFailedNotificationStreamListener);
+		return new NotificationStreamReclaimScheduler(stringRedisTemplate, listenersByStream, group, consumer,
+				maxDeliveries, reclaimMinIdle, reclaimBatchSize, consumerMaxIdle);
+	}
+
+	@Bean
 	StaffNotificationPushSubscriber staffNotificationPushSubscriber(StaffNotificationSseHub staffNotificationSseHub,
 	                                                                JsonManager jsonManager){
 		return new StaffNotificationPushSubscriber(staffNotificationSseHub, jsonManager);
@@ -287,11 +347,14 @@ public class NotificationStreamConfig{
 	                                                   @Value("${app.notification.stream.email.key}") String streamKeyPrefix,
 	                                                   @Value("${app.notification.stream.staff.key}") String staffStreamKeyPrefix,
 	                                                   @Value("${app.notification.stream.email.retention-days}") long retentionDays){
-		List<String> streamKeys = Stream.concat(
+		List<String> consumedStreams = Stream.concat(
 				Stream.of(EmailType.TENANT_REGISTRATION, EmailType.FORGOTTEN_PASSWORD, EmailType.PASSWORD_CHANGED,
 								EmailType.ORDER_COMPLETED)
 						.map(type -> streamKeyPrefix + type.name()),
 				Stream.of(StaffNotificationType.values()).map(type -> staffStreamKeyPrefix + type.name()))
+				.toList();
+		List<String> streamKeys = Stream.concat(consumedStreams.stream(),
+						consumedStreams.stream().map(key -> key + NotificationStreamReclaimScheduler.DLQ_SUFFIX))
 				.toList();
 		EmailStreamTrimScheduler scheduler = new EmailStreamTrimScheduler(stringRedisTemplate, streamKeys, Duration.ofDays(retentionDays));
 		Thread.startVirtualThread(scheduler::trimOldEntries);

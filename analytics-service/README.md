@@ -99,6 +99,8 @@ Settings under `app.analytics.stream.event.`:
 |---|---|
 | `poll.batch-size` / `poll.timeout` | `500` / `1s` |
 | `reclaim.interval-minutes` / `reclaim.min-idle` / `reclaim.max-deliveries` | `1` / `60s` / `5` |
+| `consumer` | `APP_STREAM_CONSUMER`, else the hostname (must differ per instance) |
+| `reclaim.consumer-max-idle` | `1h` (an idle consumer with nothing pending is removed from the group; also on the export stream) |
 | `trim-cron` / `retention-days` | `0 45 3 * * *` / `7` |
 
 ## Setup

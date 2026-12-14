@@ -180,7 +180,8 @@ public class AnalyticsStreamConfig{
 	                                                          @Value("${app.analytics.stream.event.consumer}") String consumer,
 	                                                          @Value("${app.analytics.stream.event.reclaim.max-deliveries}") int maxDeliveries,
 	                                                          @Value("${app.analytics.stream.event.reclaim.min-idle}") Duration reclaimMinIdle,
-	                                                          @Value("${app.analytics.stream.event.reclaim.batch-size}") long reclaimBatchSize){
+	                                                          @Value("${app.analytics.stream.event.reclaim.batch-size}") long reclaimBatchSize,
+	                                                          @Value("${app.analytics.stream.event.reclaim.consumer-max-idle}") Duration consumerMaxIdle){
 		Map<String, AnalyticsListener> listenersByStream = new LinkedHashMap<>();
 		listenersByStream.put(streamKeyPrefix + AnalyticsAggregate.ORDER.name(), orderEventStreamListener);
 		listenersByStream.put(streamKeyPrefix + AnalyticsAggregate.LAUNDRY_SERVICE.name(),
@@ -189,7 +190,7 @@ public class AnalyticsStreamConfig{
 		listenersByStream.put(streamKeyPrefix + AnalyticsAggregate.CUSTOMER.name(), customerEventStreamListener);
 		listenersByStream.put(streamKeyPrefix + AnalyticsAggregate.PROMOTION.name(), promotionEventStreamListener);
 		return new AnalyticsPelReclaimScheduler(stringRedisTemplate, listenersByStream, group, consumer,
-				maxDeliveries, reclaimMinIdle, reclaimBatchSize);
+				maxDeliveries, reclaimMinIdle, reclaimBatchSize, consumerMaxIdle);
 	}
 
 	@Bean
@@ -221,9 +222,10 @@ public class AnalyticsStreamConfig{
 	                                                       @Value("${app.analytics.stream.event.group}") String group,
 	                                                       @Value("${app.analytics.stream.event.consumer}") String consumer,
 	                                                       @Value("${app.analytics.export.reclaim.max-deliveries}") int maxDeliveries,
-	                                                       @Value("${app.analytics.export.reclaim.min-idle}") Duration reclaimMinIdle){
+	                                                       @Value("${app.analytics.export.reclaim.min-idle}") Duration reclaimMinIdle,
+	                                                       @Value("${app.analytics.stream.event.reclaim.consumer-max-idle}") Duration consumerMaxIdle){
 		return new AnalyticsPelReclaimScheduler(stringRedisTemplate, Map.of(streamKey, exportStreamListener), group,
-				consumer, maxDeliveries, reclaimMinIdle, 10);
+				consumer, maxDeliveries, reclaimMinIdle, 10, consumerMaxIdle);
 	}
 
 	@Bean

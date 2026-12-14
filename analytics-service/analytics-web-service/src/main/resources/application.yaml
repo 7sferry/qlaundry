@@ -37,7 +37,9 @@ app:
         # key + AGGREGATE
         key: 'analytics:event:'
         group: analytics-service
-        consumer: analytics-1
+        # unique per instance so a scaled-out service shares the group: explicit override, else the container/pod
+        # hostname (Docker, Kubernetes), else the Windows machine name, else a fixed dev name
+        consumer: ${APP_STREAM_CONSUMER:${HOSTNAME:${COMPUTERNAME:analytics-1}}}
         retention-days: 7
         # daily XTRIM MINID cron for every event stream and its DLQ (see AnalyticsStreamTrimScheduler)
         trim-cron: '0 45 3 * * *'
@@ -57,6 +59,9 @@ app:
           batch-size: 100
           # @Scheduled reads this as a plain number of minutes (see AnalyticsPelReclaimScheduler)
           interval-minutes: 1
+          # a consumer with nothing pending and idle this long is removed from the group (a stopped or renamed
+          # instance); its entries were already claimed by a live one. Also applies to the export stream
+          consumer-max-idle: 1h
     export:
       # one Redis stream for every export kind (same consumer group and consumer name as the event streams); the job
       # JSON says which kind an export is
