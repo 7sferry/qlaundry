@@ -8,7 +8,6 @@ import com.ferry.analytics.core.event.staff.StaffEventUseCase;
 import com.ferry.analytics.core.export.generate.ExportGenerateUseCase;
 import com.ferry.analytics.domain.event.AnalyticsAggregate;
 import com.ferry.analytics.webservice.event.AnalyticsListener;
-import com.ferry.analytics.webservice.event.AnalyticsStreamConstant;
 import com.ferry.analytics.webservice.event.customer.CustomerEventAnalyticsListener;
 import com.ferry.analytics.webservice.event.laundryservice.LaundryServiceEventAnalyticsListener;
 import com.ferry.analytics.webservice.event.order.OrderEventAnalyticsListener;
@@ -16,7 +15,6 @@ import com.ferry.analytics.webservice.event.promotion.PromotionEventAnalyticsLis
 import com.ferry.analytics.webservice.event.staff.StaffEventAnalyticsListener;
 import com.ferry.analytics.webservice.event.poll.AnalyticsStreamPoller;
 import com.ferry.analytics.webservice.event.reclaim.AnalyticsPelReclaimScheduler;
-import com.ferry.analytics.webservice.event.streamtrim.AnalyticsStreamTrimScheduler;
 import com.ferry.analytics.webservice.export.generate.ExportStreamListener;
 import com.ferry.utils.json.JsonManager;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,9 +24,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.time.Duration;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 
 /************************
  * Made by [MR Ferry™]  *
@@ -226,24 +222,6 @@ public class AnalyticsStreamConfig{
 	                                                       @Value("${app.analytics.stream.event.reclaim.consumer-max-idle}") Duration consumerMaxIdle){
 		return new AnalyticsPelReclaimScheduler(stringRedisTemplate, Map.of(streamKey, exportStreamListener), group,
 				consumer, maxDeliveries, reclaimMinIdle, 10, consumerMaxIdle);
-	}
-
-	@Bean
-	AnalyticsStreamTrimScheduler analyticsStreamTrimScheduler(StringRedisTemplate stringRedisTemplate,
-	                                                          @Value("${app.analytics.stream.event.key}") String streamKeyPrefix,
-	                                                          @Value("${app.analytics.export.stream-key}") String exportStreamKey,
-	                                                          @Value("${app.analytics.stream.event.retention-days}") long retentionDays){
-		List<String> eventStreams = Stream.concat(Stream.of(AnalyticsAggregate.values())
-						.map(aggregate -> streamKeyPrefix + aggregate.name()),
-						Stream.of(exportStreamKey))
-				.toList();
-		List<String> streamKeys = Stream.concat(eventStreams.stream(),
-						eventStreams.stream().map(key -> key + AnalyticsStreamConstant.DLQ_SUFFIX))
-				.toList();
-		AnalyticsStreamTrimScheduler scheduler = new AnalyticsStreamTrimScheduler(stringRedisTemplate, streamKeys,
-				Duration.ofDays(retentionDays));
-		Thread.startVirtualThread(scheduler::trimOldEntries);
-		return scheduler;
 	}
 
 }

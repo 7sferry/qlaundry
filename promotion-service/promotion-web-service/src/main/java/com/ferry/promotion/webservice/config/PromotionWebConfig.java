@@ -1,14 +1,6 @@
 package com.ferry.promotion.webservice.config;
 
 import com.ferry.promotion.core.analytics.PromotionAnalyticsPublisher;
-import com.ferry.promotion.core.analytics.backfill.PromotionAnalyticsBackfillGateway;
-import com.ferry.promotion.core.analytics.backfill.PromotionAnalyticsBackfillRequest;
-import com.ferry.promotion.core.analytics.backfill.PromotionAnalyticsBackfillResponse;
-import com.ferry.promotion.core.analytics.backfill.PromotionAnalyticsBackfillUseCase;
-import com.ferry.promotion.core.analytics.backfill.DefaultPromotionAnalyticsBackfillUseCase;
-import com.ferry.promotion.core.analytics.sweep.PromotionAnalyticsOutboxSweepGateway;
-import com.ferry.promotion.core.analytics.sweep.PromotionAnalyticsOutboxSweepUseCase;
-import com.ferry.promotion.core.analytics.sweep.DefaultPromotionAnalyticsOutboxSweepUseCase;
 import com.ferry.promotion.core.promotion.create.DefaultPromotionCreateUseCase;
 import com.ferry.promotion.core.promotion.create.PromotionCreateGateway;
 import com.ferry.promotion.core.promotion.create.PromotionCreateUseCase;
@@ -34,8 +26,6 @@ import com.ferry.promotion.core.promotion.update.PromotionUpdateGateway;
 import com.ferry.promotion.core.promotion.update.PromotionUpdateUseCase;
 import com.ferry.promotion.gateway.analytics.PromotionAnalyticsStreamWriter;
 import com.ferry.promotion.gateway.analytics.DefaultPromotionAnalyticsStreamWriter;
-import com.ferry.promotion.gateway.analytics.JpaPromotionAnalyticsBackfillGateway;
-import com.ferry.promotion.gateway.analytics.JpaPromotionAnalyticsOutboxSweepGateway;
 import com.ferry.promotion.gateway.analytics.RedisPromotionAnalyticsPublisher;
 import com.ferry.promotion.gateway.analytics.repository.PromotionAnalyticsEventJpaRepository;
 import com.ferry.promotion.gateway.promotion.JpaPromotionCreateGateway;
@@ -53,27 +43,20 @@ import com.ferry.utils.generator.IdGenerator;
 import com.ferry.utils.generator.UlidGenerator;
 import com.ferry.utils.json.DefaultJsonManager;
 import com.ferry.utils.json.JsonManager;
-import com.ferry.promotion.webservice.analytics.sweep.PromotionAnalyticsOutboxScheduler;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.context.annotation.Profile;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.ObjectMapper;
-
-import java.time.Duration;
 
 /************************
  * Made by [MR Ferry™]  *
  * on Agustus 2026      *
  ************************/
 
-@Slf4j
 @Configuration
 @Lazy
 @EnableConfigurationProperties(PromotionInternalKeysProperties.class)
@@ -195,53 +178,6 @@ public class PromotionWebConfig{
 	                                                        PlatformTransactionManager transactionManager){
 		return new RedisPromotionAnalyticsPublisher(analyticsEventJpaRepository, analyticsStreamWriter, idGenerator,
 				jsonManager, transactionManager);
-	}
-
-	@Bean
-	PromotionAnalyticsOutboxSweepGateway analyticsOutboxSweepGateway(PromotionAnalyticsEventJpaRepository analyticsEventJpaRepository,
-	                                                                 PromotionAnalyticsStreamWriter analyticsStreamWriter,
-	                                                                 PlatformTransactionManager transactionManager){
-		return new JpaPromotionAnalyticsOutboxSweepGateway(analyticsEventJpaRepository, analyticsStreamWriter,
-				transactionManager);
-	}
-
-	@Bean
-	PromotionAnalyticsOutboxSweepUseCase analyticsOutboxSweepUseCase(PromotionAnalyticsOutboxSweepGateway analyticsOutboxSweepGateway,
-	                                                                 @Value("${app.analytics.outbox.grace-period}") Duration gracePeriod,
-	                                                                 @Value("${app.analytics.outbox.sweep-batch-size}") int sweepBatchSize){
-		return new DefaultPromotionAnalyticsOutboxSweepUseCase(analyticsOutboxSweepGateway, gracePeriod, sweepBatchSize);
-	}
-
-	@Bean
-	@Lazy(false)
-	PromotionAnalyticsOutboxScheduler analyticsOutboxScheduler(PromotionAnalyticsOutboxSweepUseCase analyticsOutboxSweepUseCase){
-		PromotionAnalyticsOutboxScheduler scheduler = new PromotionAnalyticsOutboxScheduler(analyticsOutboxSweepUseCase);
-		Thread.startVirtualThread(scheduler::sweep);
-		return scheduler;
-	}
-
-	@Bean
-	PromotionAnalyticsBackfillGateway analyticsBackfillGateway(PromotionJpaRepository promotionJpaRepository){
-		return new JpaPromotionAnalyticsBackfillGateway(promotionJpaRepository);
-	}
-
-	@Bean
-	PromotionAnalyticsBackfillUseCase analyticsBackfillUseCase(PromotionAnalyticsBackfillGateway analyticsBackfillGateway,
-	                                                           PromotionAnalyticsPublisher promotionAnalyticsPublisher,
-	                                                           @Value("${app.analytics.outbox.backfill-batch-size}") int backfillBatchSize){
-		return new DefaultPromotionAnalyticsBackfillUseCase(analyticsBackfillGateway, promotionAnalyticsPublisher,
-				backfillBatchSize);
-	}
-
-//	@Bean
-//	@Lazy(false)
-//	@Profile("analytics-backfill")
-	ApplicationRunner analyticsBackfillRunner(PromotionAnalyticsBackfillUseCase analyticsBackfillUseCase,
-	                                          @Value("${app.analytics.backfill.tenant-id:}") String tenantId){
-		return _ -> {
-			PromotionAnalyticsBackfillResponse response = analyticsBackfillUseCase.execute(new PromotionAnalyticsBackfillRequest(tenantId));
-			log.atInfo().log(() -> "Analytics backfill done: " + response.promotions() + " promotion(s) published");
-		};
 	}
 
 }

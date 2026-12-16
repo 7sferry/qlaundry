@@ -1,0 +1,72 @@
+spring:
+  application:
+    name: user-tools-service
+  main:
+    keep-alive: true
+  datasource:
+    url: jdbc:postgresql://localhost:5432/qlaundry?currentSchema=users
+    username: postgres
+    password: ${SPRING_DATASOURCE_PASSWORD:12345}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    open-in-view: false
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: ${SPRING_DATA_REDIS_PASSWORD:12345}
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: 8111
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  file:
+    name: logs/user-tools-service.log
+
+app:
+  tenant:
+    expiration:
+      pending-expiry: 30d
+      cron: '0 0 3 * * *'
+  crypto:
+    active-key-id: v1
+    allow-plaintext-read: true
+    blind-index-key: '${APP_CRYPTO_BLIND_INDEX_KEY:wvDlYLRAI5G7K3D1HkDZTEO9cqJ6Q7vmHCiBO50YhVA=}'
+    keys:
+      v1: '${APP_CRYPTO_KEYS_V1:QmfUJe4HNHNpsPfT9RRR0QvceqSPAYdhE5shmrWD2vI=}'
+  analytics:
+    stream:
+      event:
+        key: 'analytics:event:'
+    outbox:
+      grace-period: 2m
+      sweep-batch-size: 200
+      sweep-interval-minutes: 5
+      backfill-batch-size: 500
+    backfill:
+      tenant-id: ''
+
+---
+spring:
+  config:
+    activate:
+      on-profile: backfill | analytics-backfill
+  main:
+    web-application-type: none

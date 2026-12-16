@@ -65,11 +65,11 @@ A GET query parameter that takes several values is sent comma-separated (`?staff
 ## Repository layout
 
 ```
-user-service/          user-domain, user-core, user-gateway, user-web-service, user-client
-order-service/         order-domain, order-core, order-gateway, order-web-service
-promotion-service/     promotion-domain, promotion-core, promotion-gateway, promotion-web-service, promotion-client
-notification-service/  notification-domain, notification-core, notification-gateway, notification-web-service
-analytics-service/     analytics-domain, analytics-core, analytics-gateway, analytics-web-service, docker-compose.yml (ClickHouse)
+user-service/          user-domain, user-core, user-gateway, user-web-service, user-client, user-tools-service
+order-service/         order-domain, order-core, order-gateway, order-web-service, order-tools-service
+promotion-service/     promotion-domain, promotion-core, promotion-gateway, promotion-web-service, promotion-client, promotion-tools-service
+notification-service/  notification-domain, notification-core, notification-gateway, notification-web-service, notification-tools-service
+analytics-service/     analytics-domain, analytics-core, analytics-gateway, analytics-web-service, analytics-tools-service, docker-compose.yml (ClickHouse)
 utils/                 identity-generator, cache-tools, token-manager, json-tools, internal-commons, crypto-tools,
                        pagination-tools, http-client, link-signer
 web/                   React frontend
@@ -128,9 +128,15 @@ cd notification-service/notification-web-service && ./mvnw spring-boot:run  # :8
 cd order-service/order-web-service && ./mvnw spring-boot:run                # :8103
 cd promotion-service/promotion-web-service && ./mvnw spring-boot:run        # :8104
 cd analytics-service/analytics-web-service && ./mvnw spring-boot:run        # :8105
+
+cd user-service/user-tools-service && ./mvnw spring-boot:run                  # :8111 (health only)
+cd notification-service/notification-tools-service && ./mvnw spring-boot:run  # :8112 (health only)
+cd order-service/order-tools-service && ./mvnw spring-boot:run                # :8113 (health only)
+cd promotion-service/promotion-tools-service && ./mvnw spring-boot:run        # :8114 (health only)
+cd analytics-service/analytics-tools-service && ./mvnw spring-boot:run        # :8115 (health only)
 ```
 
-Run each service in its own terminal.
+Run each service in its own terminal. A `*-tools-service` runs a service's background jobs (outbox retries, saga and tenant expiry sweeps, stream trimming) and its one-shot backfills. Its only endpoint is a health check on its web service's port + 10 (`GET :8111/actuator/health/liveness` for user-service), which the gateway doesn't proxy. Exactly one instance of it should run. Start it after its web service, which creates the tables. It reads the same datasource, Redis and crypto variables as its web service.
 
 ### 4. Seed the lookup tables
 
@@ -187,7 +193,7 @@ Every secret in an `application*.yaml` is written as `${ENV_VAR:dev default}`, t
 | `TURNSTILE_SECRET_KEY` | user | Cloudflare Turnstile secret | *required* |
 | `APP_STORAGE_B2_KEYID`, `APP_STORAGE_B2_APPLICATIONKEY` | user, order, analytics | Backblaze B2 application key (the same bucket and key for all three) | *required* |
 | `APP_INTERNAL_USERSERVICE_APIKEY` | order | `<clientId>:<version>:<secret>` sent to user-service `/internal/` | dev key |
-| `APP_INTERNAL_PROMOTIONSERVICE_APIKEY` | order | the same, sent to promotion-service | dev key |
+| `APP_INTERNAL_PROMOTIONSERVICE_APIKEY` | order (web + tools) | the same, sent to promotion-service | dev key |
 | `APP_INVOICE_LINK_SECRET` | order | HMAC secret for signed invoice links | dev key |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | notification | SMTP login (e.g. a Gmail app password) | placeholder / *required* |
 | `MAIL_SENDER` | notification | From address of every email | placeholder |

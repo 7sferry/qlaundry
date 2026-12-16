@@ -4,7 +4,7 @@ Port **8105** · ClickHouse · Redis (streams, export jobs) · Backblaze B2 (exp
 
 Serves every stat card in the web app: dashboard, reports, staff, customers, services and promotions. It consumes events that [order-service](../order-service/README.md) (orders, price list), [user-service](../user-service/README.md) (staff, customers) and [promotion-service](../promotion-service/README.md) (promotions) publish to Redis streams, stores them in ClickHouse, and answers the read endpoints below. It also builds the order and promotion exports (Excel or CSV). It has no Postgres; the only personal data it holds is each order's customer name (for the export), never contact details.
 
-Modules: `analytics-domain`, `analytics-core`, `analytics-gateway`, `analytics-web-service`.
+Modules: `analytics-domain`, `analytics-core`, `analytics-gateway`, `analytics-web-service`, and `analytics-tools-service` (background jobs; only a health check on :8115; run exactly one).
 
 ## API
 
@@ -91,7 +91,7 @@ GET  /analytics/export/download   ?kind=ORDER|PROMOTION&exportId= → {url, expi
 - Each event is the full current state plus a version number. ClickHouse (`ReplacingMergeTree`) keeps the newest version, so duplicates and replays are harmless.
 - Events are read in batches (up to 500 per read) and written with one insert per table per batch.
 - A record that keeps failing is retried on its own, and after 5 attempts it moves to a dead-letter stream (`analytics:event:<AGGREGATE>:dlq`).
-- Streams are trimmed to 7 days.
+- Streams are trimmed to 7 days by `analytics-tools-service`, so if it isn't running they keep growing.
 
 Settings under `app.analytics.stream.event.`:
 
@@ -101,13 +101,17 @@ Settings under `app.analytics.stream.event.`:
 | `reclaim.interval-minutes` / `reclaim.min-idle` / `reclaim.max-deliveries` | `1` / `60s` / `5` |
 | `consumer` | `APP_STREAM_CONSUMER`, else the hostname (must differ per instance) |
 | `reclaim.consumer-max-idle` | `1h` (an idle consumer with nothing pending is removed from the group; also on the export stream) |
-| `trim-cron` / `retention-days` | `0 45 3 * * *` / `7` |
+| `trim-cron` / `retention-days` | `0 45 3 * * *` / `7` (set in `analytics-tools-service`) |
 
 ## Setup
 
 ```bash
 cd analytics-service && docker compose up -d       # ClickHouse 25.8 — :8123 (http), :9000 (native)
 docker exec -it clickhouse clickhouse-client --user analytics --password 12345    # SQL shell
+
+cd analytics-service/analytics-web-service && ./mvnw spring-boot:run      # :8105
+cd analytics-service/analytics-tools-service && ./mvnw spring-boot:run    # stream trim, one instance only
+curl localhost:8115/actuator/health/liveness                              # {"status":"UP"}; use this one for restart checks
 ```
 
 - Connection: `localhost:8123`, user `analytics`, password `12345`, database `qlaundry_analytics`.

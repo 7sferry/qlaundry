@@ -4,7 +4,13 @@ Port **8102** · Postgres schema `notif` · Redis (streams) · SMTP
 
 Sends emails and live staff notifications. It consumes email jobs that [user-service](../user-service/README.md) publishes to Redis streams, renders them with Thymeleaf, sends them over SMTP and records each sent email in `email_notifications`. It also consumes the staff-assignment events that [order-service](../order-service/README.md) publishes, stores one notification per staff member and pushes it to their open browser tabs over Server-Sent Events.
 
-Modules: `notification-domain`, `notification-core`, `notification-gateway`, `notification-web-service`.
+Modules: `notification-domain`, `notification-core`, `notification-gateway`, `notification-web-service`, and `notification-tools-service` (stream trim and the crypto backfill; only a health check on :8112; run exactly one).
+
+```bash
+cd notification-service/notification-web-service && ./mvnw spring-boot:run     # :8102
+cd notification-service/notification-tools-service && ./mvnw spring-boot:run   # stream trim, one instance only
+curl localhost:8112/actuator/health/liveness                                   # {"status":"UP"}; use this one for restart checks
+```
 
 ## Emails
 
@@ -17,7 +23,7 @@ Modules: `notification-domain`, `notification-core`, `notification-gateway`, `no
 Templates are in `notification-gateway/src/main/resources/templates/mail/`. The confirmation link points at the **frontend** (`app.notification.confirmation.base-url`, `https://localhost:8100` in dev), whose `/confirm-registration` page activates the tenant.
 
 - **Delivery**: user-service saves each email job in its own database first and publishes it only after that commit, so a job is never lost. A failed send stays pending in the stream's consumer group and is retried every 5 minutes, by whichever instance gets it first; after 10 attempts it moves to a dead-letter stream (`<stream>:dlq`). The consumer keeps running through Redis outages.
-- **Retention**: stream entries are trimmed after 7 days (`app.notification.stream.email.trim-cron`, `retention-days`). The durable record is user-service's `email_triggers` table.
+- **Retention**: `notification-tools-service` trims stream entries (and the dead-letter streams) after 7 days (`app.notification.stream.email.trim-cron`, `retention-days`, in its yaml). The durable record is user-service's `email_triggers` table.
 - **Privacy**: recipients are stored encrypted (AES-256-GCM, `app.crypto.*`) and never logged.
 
 ## Staff notifications
@@ -57,7 +63,7 @@ Each notification carries `type`, `referenceId` and `referenceNumber`: the order
 - The sender address is `app.mail.sender`, and SMTP settings are under `spring.mail`.
 - **Seed data**: `notification-gateway/src/main/resources/init.sql` (email types, staff notification types). Insert `ORDER_EXPORT_READY` (2), `ORDER_EXPORT_FAILED` (3), `PROMOTION_EXPORT_READY` (4) and `PROMOTION_EXPORT_FAILED` (5) into `staff_notification_types` before the first export of that kind finishes.
 - The stream prefix `app.notification.stream.email.key` (`notification:email:`) must match user-service's.
-- **Migrating an old database**: run the `ALTER`s in `notification-web-service/sql/migration.sql`, then start once with `--spring.profiles.active=backfill` to encrypt existing rows.
+- **Migrating an old database**: run the `ALTER`s in `notification-web-service/sql/migration.sql`, then run `notification-tools-service` once with `--spring.profiles.active=backfill` to encrypt existing rows (it exits when done).
 
 ## Tests
 

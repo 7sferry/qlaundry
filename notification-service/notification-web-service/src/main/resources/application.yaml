@@ -46,7 +46,7 @@ app:
     # dev-only keys, independent from user-service's — the two services never read each other's rows
     # (APP_CRYPTO_ACTIVE_KEY_ID, APP_CRYPTO_KEYS_V1, APP_CRYPTO_BLIND_INDEX_KEY, ...); generate with `openssl rand -base64 32`
     active-key-id: v1
-    # read-through for pre-encryption plaintext rows; flip to false once the backfill profile has run
+    # read-through for pre-encryption plaintext rows; flip to false once notification-tools-service's backfill profile has run
     allow-plaintext-read: true
     blind-index-key: '${APP_CRYPTO_BLIND_INDEX_KEY:jOYybWvudnVsMxcJUzZyoWvosgbN0hXHveyq/nUUqYc=}'
     keys:
@@ -63,9 +63,6 @@ app:
         # unique per instance so a scaled-out service shares the group: explicit override, else the container/pod
         # hostname (Docker, Kubernetes), else the Windows machine name, else a fixed dev name
         consumer: ${APP_STREAM_CONSUMER:${HOSTNAME:${COMPUTERNAME:notification-web-service-1}}}
-        retention-days: 7
-        # daily XTRIM MINID cron for the email streams and the staff notification streams (see EmailStreamTrimScheduler)
-        trim-cron: '0 30 3 * * *'
       staff:
         # must match app.notification.stream.staff.key in order- and analytics-service; full stream name is key + TYPE
         key: 'notification:staff:'

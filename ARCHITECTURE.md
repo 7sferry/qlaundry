@@ -736,8 +736,8 @@ sequenceDiagram
 - A record that fails five deliveries moves to
   `analytics:event:<AGGREGATE>:dlq`; a per-minute reclaim job re-runs anything
   idle in the PEL. Streams and DLQs are trimmed daily after 7 days.
-- ClickHouse is rebuildable: run order-service with the `analytics-backfill`
-  profile and every row is replayed through the same outbox. Runbook:
+- ClickHouse is rebuildable: run `order-tools-service` with the
+  `analytics-backfill` profile and every row is replayed through the same outbox. Runbook:
   `analytics-service/analytics-gateway/sql/reconcile.md`.
 
 ## Frontend architecture

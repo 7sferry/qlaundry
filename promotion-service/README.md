@@ -4,7 +4,15 @@ Port **8104** · Postgres schema `promotions` · Redis (internal API keys, analy
 
 Manages each laundry's promo codes and redeems them while an order is created. It verifies user-service's tokens, is called by [order-service](../order-service/README.md) over `/internal/`, and backs the web app's promotions page and the promo picker on order creation.
 
-Modules: `promotion-domain`, `promotion-core`, `promotion-gateway`, `promotion-web-service`, and `promotion-client` (the HTTP interface order-service uses to call it).
+Modules: `promotion-domain`, `promotion-core`, `promotion-gateway`, `promotion-web-service`, `promotion-client` (the HTTP interface order-service uses to call it), and `promotion-tools-service` (background jobs and backfills; only a health check on :8114; run exactly one).
+
+Run both apps:
+
+```bash
+cd promotion-service/promotion-web-service && ./mvnw spring-boot:run     # :8104
+cd promotion-service/promotion-tools-service && ./mvnw spring-boot:run   # analytics outbox sweep, one instance only
+curl localhost:8114/actuator/health/liveness                             # {"status":"UP"}; use this one for restart checks
+```
 
 ## API
 
@@ -56,12 +64,12 @@ POST   /internal/promotion/redemption/release   {tenantId, referenceId, released
 
 ## Analytics events
 
-Creating, updating or toggling a promotion also writes an `analytics_events` row in the same transaction, published to the `analytics:event:PROMOTION` Redis stream after commit for [analytics-service](../analytics-service/README.md) (the promotions page's stat cards). If Redis is down the promotion still saves and a sweeper republishes the event later (`app.analytics.outbox.*`, same defaults as order-service). Redemptions are counted from orders, so usage counts are not part of the event.
+Creating, updating or toggling a promotion also writes an `analytics_events` row in the same transaction, published to the `analytics:event:PROMOTION` Redis stream after commit for [analytics-service](../analytics-service/README.md) (the promotions page's stat cards). If Redis is down the promotion still saves and a sweeper in `promotion-tools-service` republishes the event later (`app.analytics.outbox.*`, same defaults as order-service). Redemptions are counted from orders, so usage counts are not part of the event.
 
-Load existing promotions into analytics (safe to rerun):
+Load existing promotions into analytics (safe to rerun; exits when done):
 
 ```bash
-cd promotion-web-service
+cd promotion-tools-service
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=analytics-backfill
 ```
 

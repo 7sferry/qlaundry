@@ -40,9 +40,6 @@ app:
         # unique per instance so a scaled-out service shares the group: explicit override, else the container/pod
         # hostname (Docker, Kubernetes), else the Windows machine name, else a fixed dev name
         consumer: ${APP_STREAM_CONSUMER:${HOSTNAME:${COMPUTERNAME:analytics-1}}}
-        retention-days: 7
-        # daily XTRIM MINID cron for every event stream and its DLQ (see AnalyticsStreamTrimScheduler)
-        trim-cron: '0 45 3 * * *'
         poll:
           # XREADGROUP COUNT — one ClickHouse insert per table carries up to this many events
           batch-size: 500

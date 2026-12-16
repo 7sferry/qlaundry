@@ -1,0 +1,102 @@
+spring:
+  application:
+    name: order-tools-service
+  main:
+    keep-alive: true
+  datasource:
+    url: jdbc:postgresql://localhost:5432/qlaundry?currentSchema=orders
+    username: postgres
+    password: ${SPRING_DATASOURCE_PASSWORD:12345}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    open-in-view: false
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: ${SPRING_DATA_REDIS_PASSWORD:12345}
+  threads:
+    virtual:
+      enabled: true
+  http:
+    clients:
+      imperative:
+        factory: jdk
+    serviceclient:
+      promotion-service:
+        base-url: 'http://localhost:8104'
+        connect-timeout: 10s
+        read-timeout: 5s
+        redirects: dont-follow
+        default-header:
+          '[X-Internal-Api-Key]': ${app.internal.promotion-service.api-key}
+
+server:
+  port: 8113
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  file:
+    name: logs/order-tools-service.log
+
+app:
+  promotion:
+    saga:
+      grace-period: 90m
+      sweep-batch-size: 100
+      sweep-interval-hours: 1
+  analytics:
+    stream:
+      event:
+        key: 'analytics:event:'
+    outbox:
+      grace-period: 2m
+      sweep-batch-size: 200
+      sweep-interval-minutes: 5
+      backfill-batch-size: 500
+    backfill:
+      tenant-id: ''
+  notification:
+    stream:
+      staff:
+        key: 'notification:staff:'
+      email:
+        key: 'notification:email:'
+    email-outbox:
+      grace-period: 2m
+      sweep-batch-size: 200
+      sweep-interval-minutes: 1
+    outbox:
+      grace-period: 2m
+      sweep-batch-size: 200
+      sweep-interval-minutes: 1
+  internal:
+    promotion-service:
+      api-key: '${APP_INTERNAL_PROMOTIONSERVICE_APIKEY:order:v1:dev-internal-9c4a71e0f5b2d836a1e74c9b02f6d5a3}'
+  crypto:
+    active-key-id: v1
+    allow-plaintext-read: false
+    blind-index-key: '${APP_CRYPTO_BLIND_INDEX_KEY:Uo9OFf9tX0mfZ0K3hM4EQvVKlbUYnDXfJf6bMLTHBSM=}'
+    keys:
+      v1: '${APP_CRYPTO_KEYS_V1:p6UBqZ5cTflVJyYQZgpQoxKF8L3vJhhkPFbBBIm2Wt0=}'
+
+---
+spring:
+  config:
+    activate:
+      on-profile: analytics-backfill
+  main:
+    web-application-type: none

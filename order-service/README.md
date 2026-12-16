@@ -4,7 +4,15 @@ Port **8103** · Postgres schema `orders` · Redis (analytics events only)
 
 Owns each laundry's price list, its machines, its orders, the daily pickup/delivery schedule and invoices. It verifies user-service's tokens (it can't issue them), calls [user-service](../user-service/README.md) and [promotion-service](../promotion-service/README.md) over `/internal/`, and feeds [analytics-service](../analytics-service/README.md) through a Redis stream.
 
-Modules: `order-domain`, `order-core`, `order-gateway`, `order-web-service`.
+Modules: `order-domain`, `order-core`, `order-gateway`, `order-web-service`, and `order-tools-service` (the four sweepers and the analytics backfill; only a health check on :8113; run exactly one).
+
+Run both apps:
+
+```bash
+cd order-service/order-web-service && ./mvnw spring-boot:run     # :8103
+cd order-service/order-tools-service && ./mvnw spring-boot:run   # outbox, notification, email and promo saga sweepers, one instance only
+curl localhost:8113/actuator/health/liveness                     # {"status":"UP"}; use this one for restart checks
+```
 
 ## API
 
@@ -97,7 +105,7 @@ GET    /public/invoice/pdf   ?token=     → application/pdf      (no login; the
 
 ## Promo redemption safety net
 
-A promo code is claimed in promotion-service before the order is saved here. If anything fails afterwards, this service releases the claim right away. If it can't (it crashed mid-request, promotion-service was down, a reply timed out), the `order_promotion_sagas` table remembers the attempt. A scheduled sweeper (hourly by default) then either confirms the order exists or releases the codes. Settings:
+A promo code is claimed in promotion-service before the order is saved here. If anything fails afterwards, this service releases the claim right away. If it can't (it crashed mid-request, promotion-service was down, a reply timed out), the `order_promotion_sagas` table remembers the attempt. A scheduled sweeper in `order-tools-service` (hourly by default) then either confirms the order exists or releases the codes, so the tools app needs promotion-service and the same `app.internal.promotion-service.api-key`. Settings (in `order-tools-service`'s yaml):
 
 | Property | Default | Meaning |
 |---|---|---|
@@ -107,7 +115,7 @@ A promo code is claimed in promotion-service before the order is saved here. If 
 
 ## Analytics events
 
-Every change to an order or a price-list entry also writes an `analytics_events` row in the same transaction, published to the `analytics:event:ORDER` / `analytics:event:LAUNDRY_SERVICE` Redis streams after commit. If Redis is down, the order still saves and a sweeper republishes the event later.
+Every change to an order or a price-list entry also writes an `analytics_events` row in the same transaction, published to the `analytics:event:ORDER` / `analytics:event:LAUNDRY_SERVICE` Redis streams after commit. If Redis is down, the order still saves and a sweeper in `order-tools-service` republishes the event later (settings in its yaml).
 
 | Property | Default |
 |---|---|
@@ -118,17 +126,17 @@ Every change to an order or a price-list entry also writes an `analytics_events`
 **Backfill** (load existing data into analytics, or rebuild it):
 
 ```bash
-cd order-web-service
+cd order-tools-service
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=analytics-backfill
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=analytics-backfill \
     -Dspring-boot.run.arguments=--app.analytics.backfill.tenant-id=<tenant id>     # one tenant
 ```
 
-It is safe to rerun. Reconciliation queries are in [`analytics-service/analytics-gateway/sql/reconcile.md`](../analytics-service/analytics-gateway/sql/reconcile.md).
+It exits when done and is safe to rerun. Reconciliation queries are in [`analytics-service/analytics-gateway/sql/reconcile.md`](../analytics-service/analytics-gateway/sql/reconcile.md).
 
 ## Staff notifications
 
-"Start process" (`/order/process`) and "Change staff" (`/order/assignStaffs`) write a `notification_events` row in the same transaction and publish it to the `notification:staff:ORDER_STAFF_ASSIGNED` Redis stream after commit; [notification-service](../notification-service/README.md) turns it into live notifications. Start process notifies everyone assigned, including the caller; Change staff notifies only the newly added staff. If Redis is down the change still saves and a sweeper republishes the event.
+"Start process" (`/order/process`) and "Change staff" (`/order/assignStaffs`) write a `notification_events` row in the same transaction and publish it to the `notification:staff:ORDER_STAFF_ASSIGNED` Redis stream after commit; [notification-service](../notification-service/README.md) turns it into live notifications. Start process notifies everyone assigned, including the caller; Change staff notifies only the newly added staff. If Redis is down the change still saves and a sweeper in `order-tools-service` republishes the event (settings in its yaml).
 
 | Property | Default |
 |---|---|

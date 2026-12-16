@@ -37,7 +37,6 @@ import com.ferry.notification.core.staffnotification.unreadcount.DefaultStaffNot
 import com.ferry.notification.core.staffnotification.unreadcount.StaffNotificationUnreadCountGateway;
 import com.ferry.notification.core.staffnotification.unreadcount.StaffNotificationUnreadCountUseCase;
 import com.ferry.notification.gateway.email.*;
-import com.ferry.notification.gateway.email.entity.EmailNotificationJpa;
 import com.ferry.notification.gateway.email.repository.EmailNotificationJpaRepository;
 import com.ferry.notification.gateway.staffnotification.*;
 import com.ferry.notification.gateway.staffnotification.repository.StaffNotificationJpaRepository;
@@ -53,7 +52,6 @@ import com.ferry.utils.json.DefaultJsonManager;
 import com.ferry.utils.json.JsonManager;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -68,7 +66,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.List;
 
 /************************
  * Made by [MR Ferry™]  *
@@ -90,18 +87,6 @@ public class NotificationWebConfig{
 		return new AesGcmCryptoTool(CryptoKeyConfig.of(cryptoKeysProperties.activeKeyId(),
 				cryptoKeysProperties.keys(), cryptoKeysProperties.blindIndexKey(),
 				cryptoKeysProperties.allowPlaintextRead()));
-	}
-
-	// app.crypto.allow-plaintext-read is true, then flip it to false
-//	@Bean
-	ApplicationRunner cryptoBackfillRunner(EmailNotificationJpaRepository emailNotificationJpaRepository,
-	                                       CryptoTool cryptoTool){
-		return _ -> {
-			List<EmailNotificationJpa> notifications = emailNotificationJpaRepository.findAll();
-			notifications.forEach(entity -> entity.backfill(cryptoTool));
-			emailNotificationJpaRepository.saveAll(notifications);
-			log.atInfo().log(() -> "Crypto backfill done: " + notifications.size() + " email notifications");
-		};
 	}
 
 	@Bean

@@ -4,7 +4,15 @@ Port **8101** · Postgres schema `users` · Redis
 
 Handles authentication, tenants (laundry businesses), staff accounts and customers, and is the only service that issues tokens. It also produces the email jobs that [notification-service](../notification-service/README.md) sends.
 
-Modules: `user-domain`, `user-core`, `user-gateway`, `user-web-service`, and `user-client` (the HTTP interface other services use to call its `/internal/` endpoint).
+Modules: `user-domain`, `user-core`, `user-gateway`, `user-web-service`, `user-client` (the HTTP interface other services use to call its `/internal/` endpoint), and `user-tools-service` (background jobs and backfills; only a health check on :8111; run exactly one).
+
+Run both apps:
+
+```bash
+cd user-service/user-web-service && ./mvnw spring-boot:run     # :8101
+cd user-service/user-tools-service && ./mvnw spring-boot:run   # outbox sweep and pending-tenant expiry, one instance only
+curl localhost:8111/actuator/health/liveness                   # {"status":"UP"}; use this one for restart checks
+```
 
 ## API
 
@@ -81,11 +89,11 @@ List endpoints are cursor-paginated: pass the `after` token from a response to g
 ## Setup notes
 
 - **Seed data**: `user-gateway/src/main/resources/init.sql` (roles, session types, tenant statuses, email trigger types/statuses, analytics aggregates/statuses).
-- **Analytics events**: registering or deleting a staff member or customer writes an `analytics_events` row and publishes it to `analytics:event:STAFF` / `analytics:event:CUSTOMER` after commit (ids, role and timestamps only — no names or contacts). A sweeper republishes anything Redis missed. Load existing rows into analytics with `./mvnw spring-boot:run -Dspring-boot.run.profiles=analytics-backfill` from `user-web-service` (safe to rerun).
+- **Analytics events**: registering or deleting a staff member or customer writes an `analytics_events` row and publishes it to `analytics:event:STAFF` / `analytics:event:CUSTOMER` after commit (ids, role and timestamps only — no names or contacts). A sweeper in `user-tools-service` republishes anything Redis missed. Load existing rows into analytics with `./mvnw spring-boot:run -Dspring-boot.run.profiles=analytics-backfill` from `user-tools-service` (safe to rerun; exits when done).
 - **Captcha**: registration is verified with Cloudflare Turnstile. Set `app.turnstile.secret-key` here and `VITE_TURNSTILE_SITE_KEY` in `web/.env`.
 - **Emails** go out through the `notification:email:*` Redis streams, so notification-service and an SMTP catcher must be running to receive them.
 - **Encryption**: staff and customer contact details are stored AES-256-GCM-encrypted, with keys under `app.crypto.*`. To move new writes onto another key without a restart, add it to `app.crypto.keys` and `SET user:encrypt:version v2` in Redis. Never remove a key that was ever used.
-- **Migrating an old database**: `user-web-service/sql/migration.sql` documents the manual `ALTER`s. After running them, start the service once with `--spring.profiles.active=backfill` to encrypt existing rows.
+- **Migrating an old database**: `user-web-service/sql/migration.sql` documents the manual `ALTER`s. After running them, run `user-tools-service` once with `--spring.profiles.active=backfill` to encrypt existing rows (it exits when done).
 
 ## Internal API keys
 

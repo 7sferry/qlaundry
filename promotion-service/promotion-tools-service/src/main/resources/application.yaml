@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: promotion-tools-service
+  main:
+    keep-alive: true
+  datasource:
+    url: jdbc:postgresql://localhost:5432/qlaundry?currentSchema=promotions
+    username: postgres
+    password: ${SPRING_DATASOURCE_PASSWORD:12345}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    open-in-view: false
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: ${SPRING_DATA_REDIS_PASSWORD:12345}
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: 8114
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  file:
+    name: logs/promotion-tools-service.log
+
+app:
+  analytics:
+    stream:
+      event:
+        key: 'analytics:event:'
+    outbox:
+      grace-period: 2m
+      sweep-batch-size: 200
+      sweep-interval-minutes: 5
+      backfill-batch-size: 500
+    backfill:
+      tenant-id: ''
+
+---
+spring:
+  config:
+    activate:
+      on-profile: analytics-backfill
+  main:
+    web-application-type: none

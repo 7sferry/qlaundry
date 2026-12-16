@@ -5,7 +5,6 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
-import org.springframework.scheduling.annotation.EnableScheduling;
 
 /************************
  * Made by [MR Ferry™]  *
@@ -15,7 +14,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)
 @EntityScan("com.ferry.promotion.gateway")
 @EnableJpaRepositories("com.ferry.promotion.gateway")
-@EnableScheduling
 public class PromotionWebServiceApplication{
 
 	static void main(String[] args){

@@ -1,10 +1,6 @@
 package com.ferry.user.webservice.config;
 
 import com.ferry.user.core.analytics.UserAnalyticsPublisher;
-import com.ferry.user.core.analytics.backfill.*;
-import com.ferry.user.core.analytics.sweep.DefaultUserAnalyticsOutboxSweepUseCase;
-import com.ferry.user.core.analytics.sweep.UserAnalyticsOutboxSweepGateway;
-import com.ferry.user.core.analytics.sweep.UserAnalyticsOutboxSweepUseCase;
 import com.ferry.user.core.audit.AuthAuditLog;
 import com.ferry.user.core.customer.delete.CustomerDeleteGateway;
 import com.ferry.user.core.customer.delete.CustomerDeleteUseCase;
@@ -84,9 +80,6 @@ import com.ferry.user.core.tenant.confirmregistration.TenantConfirmRegistrationU
 import com.ferry.user.core.tenant.detail.DefaultTenantDetailUseCase;
 import com.ferry.user.core.tenant.detail.TenantDetailGateway;
 import com.ferry.user.core.tenant.detail.TenantDetailUseCase;
-import com.ferry.user.core.tenant.expiration.DefaultTenantExpirationUseCase;
-import com.ferry.user.core.tenant.expiration.TenantExpirationGateway;
-import com.ferry.user.core.tenant.expiration.TenantExpirationUseCase;
 import com.ferry.user.core.tenant.registration.DefaultTenantRegistrationUseCase;
 import com.ferry.user.core.tenant.registration.TenantRegistrationGateway;
 import com.ferry.user.core.tenant.registration.TenantRegistrationUseCase;
@@ -105,23 +98,17 @@ import com.ferry.user.gateway.customer.repository.CustomerAddressJpaRepository;
 import com.ferry.user.gateway.customer.repository.CustomerEmailJpaRepository;
 import com.ferry.user.gateway.customer.repository.CustomerJpaRepository;
 import com.ferry.user.gateway.customer.repository.CustomerPhoneJpaRepository;
-import com.ferry.user.gateway.notification.entity.EmailTriggerJpa;
 import com.ferry.user.gateway.notification.repository.EmailTriggerJpaRepository;
 import com.ferry.user.gateway.redis.RedisUserEmailPublisher;
 import com.ferry.user.gateway.session.JpaStaffSessionGateway;
 import com.ferry.user.gateway.session.repository.UserSessionJpaRepository;
 import com.ferry.user.gateway.staff.*;
-import com.ferry.user.gateway.staff.entity.StaffAddressJpa;
-import com.ferry.user.gateway.staff.entity.StaffEmailJpa;
-import com.ferry.user.gateway.staff.entity.StaffPhoneJpa;
 import com.ferry.user.gateway.staff.repository.*;
 import com.ferry.user.gateway.storage.B2AvatarStorage;
 import com.ferry.user.gateway.tenant.*;
 import com.ferry.user.gateway.tenant.repository.TenantAvatarJpaRepository;
 import com.ferry.user.gateway.tenant.repository.TenantJpaRepository;
-import com.ferry.user.webservice.analytics.sweep.UserAnalyticsOutboxScheduler;
 import com.ferry.user.webservice.audit.Slf4jAuthAuditLog;
-import com.ferry.user.webservice.tenant.expiration.TenantExpirationScheduler;
 import com.ferry.user.webservice.tools.Argon2PasswordTool;
 import com.ferry.user.webservice.tools.DefaultUserCacheManager;
 import com.ferry.user.webservice.tools.RequestResponseTimeFloor;
@@ -138,7 +125,6 @@ import com.password4j.Argon2Function;
 import com.password4j.types.Argon2;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -156,8 +142,6 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
-import java.time.Duration;
-import java.util.List;
 
 /************************
  * Made by [MR Ferry™]  *
@@ -185,30 +169,6 @@ public class UserWebConfig{
 				return null;
 			}
 		});
-	}
-
-//	@Bean
-	ApplicationRunner cryptoBackfillRunner(StaffEmailJpaRepository staffEmailJpaRepository,
-	                                       StaffPhoneJpaRepository staffPhoneJpaRepository,
-	                                       StaffAddressJpaRepository staffAddressJpaRepository,
-	                                       EmailTriggerJpaRepository emailTriggerJpaRepository,
-	                                       CryptoTool cryptoTool){
-		return _ -> {
-			List<StaffEmailJpa> emails = staffEmailJpaRepository.findAll();
-			emails.forEach(entity -> entity.backfill(cryptoTool));
-			staffEmailJpaRepository.saveAll(emails);
-			List<StaffPhoneJpa> phones = staffPhoneJpaRepository.findAll();
-			phones.forEach(entity -> entity.backfill(cryptoTool));
-			staffPhoneJpaRepository.saveAll(phones);
-			List<StaffAddressJpa> addresses = staffAddressJpaRepository.findAll();
-			addresses.forEach(entity -> entity.backfill(cryptoTool));
-			staffAddressJpaRepository.saveAll(addresses);
-			List<EmailTriggerJpa> triggers = emailTriggerJpaRepository.findAll();
-			triggers.forEach(entity -> entity.backfill(cryptoTool));
-			emailTriggerJpaRepository.saveAll(triggers);
-			log.atInfo().log(() -> "Crypto backfill done: " + emails.size() + " staff emails, " + phones.size() +
-					" staff phones, " + addresses.size() + " staff addresses, " + triggers.size() + " email triggers");
-		};
 	}
 
 	@Bean
@@ -383,26 +343,6 @@ public class UserWebConfig{
 	                                                                ResponseTimeFloor responseTimeFloor){
 		return new DefaultTenantResendConfirmationUseCase(tenantResendConfirmationGateway, emailPublisher,
 				userCacheManager, authAuditLog, responseTimeFloor);
-	}
-
-	@Bean
-	TenantExpirationGateway tenantExpirationGateway(TenantJpaRepository tenantJpaRepository,
-	                                                StaffJpaRepository staffJpaRepository,
-	                                                PlatformTransactionManager transactionManager){
-		return new JpaTenantExpirationGateway(tenantJpaRepository, staffJpaRepository, transactionManager);
-	}
-
-	@Bean
-	TenantExpirationUseCase tenantExpirationUseCase(TenantExpirationGateway tenantExpirationGateway,
-	                                                @Value("${app.tenant.expiration.pending-expiry}") Duration pendingExpiryDuration){
-		return new DefaultTenantExpirationUseCase(tenantExpirationGateway, pendingExpiryDuration);
-	}
-
-	@Bean
-	TenantExpirationScheduler tenantExpirationScheduler(TenantExpirationUseCase tenantExpirationUseCase){
-		TenantExpirationScheduler scheduler = new TenantExpirationScheduler(tenantExpirationUseCase);
-		Thread.startVirtualThread(scheduler::expirePendingTenants);
-		return scheduler;
 	}
 
 	@Bean
@@ -773,55 +713,6 @@ public class UserWebConfig{
 	                                              PlatformTransactionManager transactionManager){
 		return new RedisUserAnalyticsPublisher(analyticsEventJpaRepository, analyticsStreamWriter, idGenerator,
 				jsonManager, transactionManager);
-	}
-
-	@Bean
-	UserAnalyticsOutboxSweepGateway analyticsOutboxSweepGateway(UserAnalyticsEventJpaRepository analyticsEventJpaRepository,
-	                                                            UserAnalyticsStreamWriter analyticsStreamWriter,
-	                                                            PlatformTransactionManager transactionManager){
-		return new JpaUserAnalyticsOutboxSweepGateway(analyticsEventJpaRepository, analyticsStreamWriter,
-				transactionManager);
-	}
-
-	@Bean
-	UserAnalyticsOutboxSweepUseCase analyticsOutboxSweepUseCase(UserAnalyticsOutboxSweepGateway analyticsOutboxSweepGateway,
-	                                                            @Value("${app.analytics.outbox.grace-period}") Duration gracePeriod,
-	                                                            @Value("${app.analytics.outbox.sweep-batch-size}") int sweepBatchSize){
-		return new DefaultUserAnalyticsOutboxSweepUseCase(analyticsOutboxSweepGateway, gracePeriod, sweepBatchSize);
-	}
-
-	@Bean
-	@Lazy(false)
-	UserAnalyticsOutboxScheduler analyticsOutboxScheduler(UserAnalyticsOutboxSweepUseCase analyticsOutboxSweepUseCase){
-		UserAnalyticsOutboxScheduler scheduler = new UserAnalyticsOutboxScheduler(analyticsOutboxSweepUseCase);
-		Thread.startVirtualThread(scheduler::sweep);
-		return scheduler;
-	}
-
-	@Bean
-	UserAnalyticsBackfillGateway analyticsBackfillGateway(StaffJpaRepository staffJpaRepository,
-	                                                      CustomerJpaRepository customerJpaRepository){
-		return new JpaUserAnalyticsBackfillGateway(staffJpaRepository, customerJpaRepository);
-	}
-
-	@Bean
-	UserAnalyticsBackfillUseCase analyticsBackfillUseCase(UserAnalyticsBackfillGateway analyticsBackfillGateway,
-	                                                      UserAnalyticsPublisher userAnalyticsPublisher,
-	                                                      @Value("${app.analytics.outbox.backfill-batch-size}") int backfillBatchSize){
-		return new DefaultUserAnalyticsBackfillUseCase(analyticsBackfillGateway, userAnalyticsPublisher,
-				backfillBatchSize);
-	}
-
-//	@Bean
-//	@Lazy(false)
-//	@Profile("analytics-backfill")
-	ApplicationRunner analyticsBackfillRunner(UserAnalyticsBackfillUseCase analyticsBackfillUseCase,
-	                                          @Value("${app.analytics.backfill.tenant-id:}") String tenantId){
-		return _ -> {
-			UserAnalyticsBackfillResponse response = analyticsBackfillUseCase.execute(new UserAnalyticsBackfillRequest(tenantId));
-			log.atInfo().log(() -> "Analytics backfill done: " + response.staffs() + " staff, " + response.customers() +
-					" customer(s) published");
-		};
 	}
 
 }

@@ -12,7 +12,6 @@ import com.ferry.notification.domain.EmailType;
 import com.ferry.notification.webservice.email.forgottenpassword.ForgottenPasswordEmailStreamListener;
 import com.ferry.notification.webservice.email.ordercompleted.OrderCompletedEmailStreamListener;
 import com.ferry.notification.webservice.email.passwordchanged.PasswordChangedEmailStreamListener;
-import com.ferry.notification.webservice.email.streamtrim.EmailStreamTrimScheduler;
 import com.ferry.notification.webservice.email.tenantregistration.TenantRegistrationEmailStreamListener;
 import com.ferry.notification.webservice.staffnotification.assigned.StaffAssignedNotificationStreamListener;
 import com.ferry.notification.webservice.staffnotification.exportfinished.OrderExportNotificationStreamListener;
@@ -340,25 +339,6 @@ public class NotificationStreamConfig{
 		}catch(RedisSystemException e){
 			// consumer group already exists
 		}
-	}
-
-	@Bean
-	EmailStreamTrimScheduler emailStreamTrimScheduler(StringRedisTemplate stringRedisTemplate,
-	                                                   @Value("${app.notification.stream.email.key}") String streamKeyPrefix,
-	                                                   @Value("${app.notification.stream.staff.key}") String staffStreamKeyPrefix,
-	                                                   @Value("${app.notification.stream.email.retention-days}") long retentionDays){
-		List<String> consumedStreams = Stream.concat(
-				Stream.of(EmailType.TENANT_REGISTRATION, EmailType.FORGOTTEN_PASSWORD, EmailType.PASSWORD_CHANGED,
-								EmailType.ORDER_COMPLETED)
-						.map(type -> streamKeyPrefix + type.name()),
-				Stream.of(StaffNotificationType.values()).map(type -> staffStreamKeyPrefix + type.name()))
-				.toList();
-		List<String> streamKeys = Stream.concat(consumedStreams.stream(),
-						consumedStreams.stream().map(key -> key + NotificationStreamReclaimScheduler.DLQ_SUFFIX))
-				.toList();
-		EmailStreamTrimScheduler scheduler = new EmailStreamTrimScheduler(stringRedisTemplate, streamKeys, Duration.ofDays(retentionDays));
-		Thread.startVirtualThread(scheduler::trimOldEntries);
-		return scheduler;
 	}
 
 }

@@ -1,14 +1,7 @@
 package com.ferry.order.webservice.config;
 
 import com.ferry.order.core.analytics.OrderAnalyticsPublisher;
-import com.ferry.order.core.analytics.backfill.*;
-import com.ferry.order.core.analytics.sweep.OrderAnalyticsOutboxSweepGateway;
-import com.ferry.order.core.analytics.sweep.OrderAnalyticsOutboxSweepUseCase;
-import com.ferry.order.core.analytics.sweep.DefaultOrderAnalyticsOutboxSweepUseCase;
 import com.ferry.order.core.notification.OrderNotificationPublisher;
-import com.ferry.order.core.notification.sweep.DefaultOrderNotificationOutboxSweepUseCase;
-import com.ferry.order.core.notification.sweep.OrderNotificationOutboxSweepGateway;
-import com.ferry.order.core.notification.sweep.OrderNotificationOutboxSweepUseCase;
 import com.ferry.order.core.invoice.link.DefaultInvoiceLinkUseCase;
 import com.ferry.order.core.invoice.link.InvoiceLinkUseCase;
 import com.ferry.order.core.invoice.pdf.DefaultInvoicePdfUseCase;
@@ -63,9 +56,6 @@ import com.ferry.order.core.order.process.OrderProcessUseCase;
 import com.ferry.order.core.order.ready.DefaultOrderReadyUseCase;
 import com.ferry.order.core.order.ready.OrderReadyGateway;
 import com.ferry.order.core.order.ready.OrderReadyUseCase;
-import com.ferry.order.core.order.saga.DefaultOrderPromotionSagaSweepUseCase;
-import com.ferry.order.core.order.saga.OrderPromotionSagaSweepGateway;
-import com.ferry.order.core.order.saga.OrderPromotionSagaSweepUseCase;
 import com.ferry.order.core.order.schedule.DefaultOrderScheduleUseCase;
 import com.ferry.order.core.order.schedule.OrderScheduleGateway;
 import com.ferry.order.core.order.schedule.OrderScheduleUseCase;
@@ -85,17 +75,11 @@ import com.ferry.order.core.tools.OrderAttachmentStorage;
 import com.ferry.order.gateway.analytics.*;
 import com.ferry.order.gateway.analytics.repository.OrderAnalyticsEventJpaRepository;
 import com.ferry.order.core.email.OrderEmailPublisher;
-import com.ferry.order.core.email.sweep.DefaultOrderEmailOutboxSweepUseCase;
-import com.ferry.order.core.email.sweep.OrderEmailOutboxSweepGateway;
-import com.ferry.order.core.email.sweep.OrderEmailOutboxSweepUseCase;
 import com.ferry.order.gateway.email.DefaultOrderEmailStreamWriter;
-import com.ferry.order.gateway.email.JpaOrderEmailOutboxSweepGateway;
 import com.ferry.order.gateway.email.OrderEmailStreamWriter;
 import com.ferry.order.gateway.email.RedisOrderEmailPublisher;
 import com.ferry.order.gateway.email.repository.OrderEmailTriggerJpaRepository;
-import com.ferry.order.webservice.email.sweep.OrderEmailOutboxScheduler;
 import com.ferry.order.gateway.notification.DefaultOrderNotificationStreamWriter;
-import com.ferry.order.gateway.notification.JpaOrderNotificationOutboxSweepGateway;
 import com.ferry.order.gateway.notification.OrderNotificationStreamWriter;
 import com.ferry.order.gateway.notification.RedisOrderNotificationPublisher;
 import com.ferry.order.gateway.notification.repository.OrderNotificationEventJpaRepository;
@@ -115,9 +99,6 @@ import com.ferry.order.gateway.service.JpaLaundryServiceListGateway;
 import com.ferry.order.gateway.service.JpaLaundryServiceUpdateGateway;
 import com.ferry.order.gateway.service.repository.LaundryServiceJpaRepository;
 import com.ferry.order.gateway.storage.B2OrderAttachmentStorage;
-import com.ferry.order.webservice.analytics.sweep.OrderAnalyticsOutboxScheduler;
-import com.ferry.order.webservice.notification.sweep.OrderNotificationOutboxScheduler;
-import com.ferry.order.webservice.order.saga.OrderPromotionSagaScheduler;
 import com.ferry.promotion.client.PromotionServiceClient;
 import com.ferry.user.client.UserServiceClient;
 import com.ferry.utils.crypto.AesGcmCryptoTool;
@@ -129,9 +110,7 @@ import com.ferry.utils.json.DefaultJsonManager;
 import com.ferry.utils.json.JsonManager;
 import com.ferry.utils.linksigner.HmacLinkSigner;
 import com.ferry.utils.linksigner.LinkSigner;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -156,7 +135,6 @@ import javax.crypto.spec.SecretKeySpec;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Duration;
 import java.util.Base64;
 
 /************************
@@ -164,7 +142,6 @@ import java.util.Base64;
  * on Agustus 2026      *
  ************************/
 
-@Slf4j
 @Configuration
 @Lazy
 @EnableConfigurationProperties({CryptoKeysProperties.class, OrderAttachmentStorageProperties.class})
@@ -295,33 +272,6 @@ public class OrderWebConfig{
 	                                      OrderAttachmentStorage orderAttachmentStorage){
 		return new DefaultOrderCreateUseCase(orderCreateGateway, customerGateway, promotionGateway, analyticsEventPublisher,
 				orderAttachmentStorage);
-	}
-
-	@Bean
-	OrderPromotionSagaSweepGateway orderPromotionSagaSweepGateway(
-			OrderPromotionSagaJpaRepository orderPromotionSagaJpaRepository,
-			OrderJpaRepository orderJpaRepository,
-			PlatformTransactionManager transactionManager){
-		return new JpaOrderPromotionSagaSweepGateway(orderPromotionSagaJpaRepository,
-				orderJpaRepository, transactionManager);
-	}
-
-	@Bean
-	OrderPromotionSagaSweepUseCase orderPromotionSagaSweepUseCase(
-			OrderPromotionSagaSweepGateway orderPromotionSagaSweepGateway,
-			OrderPromotionGateway promotionGateway,
-			@Value("${app.promotion.saga.grace-period}") Duration gracePeriod,
-			@Value("${app.promotion.saga.sweep-batch-size}") int sweepBatchSize){
-		return new DefaultOrderPromotionSagaSweepUseCase(orderPromotionSagaSweepGateway, promotionGateway,
-				gracePeriod, sweepBatchSize);
-	}
-
-	@Bean
-	@Lazy(false)
-	OrderPromotionSagaScheduler orderPromotionSagaScheduler(OrderPromotionSagaSweepUseCase orderPromotionSagaSweepUseCase){
-		OrderPromotionSagaScheduler scheduler = new OrderPromotionSagaScheduler(orderPromotionSagaSweepUseCase);
-		Thread.startVirtualThread(scheduler::sweep);
-		return scheduler;
 	}
 
 	@Bean
@@ -639,29 +589,6 @@ public class OrderWebConfig{
 	}
 
 	@Bean
-	OrderAnalyticsOutboxSweepGateway analyticsOutboxSweepGateway(OrderAnalyticsEventJpaRepository analyticsEventJpaRepository,
-	                                                             OrderAnalyticsStreamWriter analyticsStreamWriter,
-	                                                             PlatformTransactionManager transactionManager){
-		return new JpaOrderAnalyticsOutboxSweepGateway(analyticsEventJpaRepository, analyticsStreamWriter,
-				transactionManager);
-	}
-
-	@Bean
-	OrderAnalyticsOutboxSweepUseCase analyticsOutboxSweepUseCase(OrderAnalyticsOutboxSweepGateway analyticsOutboxSweepGateway,
-	                                                             @Value("${app.analytics.outbox.grace-period}") Duration gracePeriod,
-	                                                             @Value("${app.analytics.outbox.sweep-batch-size}") int sweepBatchSize){
-		return new DefaultOrderAnalyticsOutboxSweepUseCase(analyticsOutboxSweepGateway, gracePeriod, sweepBatchSize);
-	}
-
-	@Bean
-	@Lazy(false)
-	OrderAnalyticsOutboxScheduler analyticsOutboxScheduler(OrderAnalyticsOutboxSweepUseCase analyticsOutboxSweepUseCase){
-		OrderAnalyticsOutboxScheduler scheduler = new OrderAnalyticsOutboxScheduler(analyticsOutboxSweepUseCase);
-		Thread.startVirtualThread(scheduler::sweep);
-		return scheduler;
-	}
-
-	@Bean
 	OrderNotificationStreamWriter notificationStreamWriter(StringRedisTemplate stringRedisTemplate,
 	                                                       OrderNotificationEventJpaRepository notificationEventJpaRepository,
 	                                                       PlatformTransactionManager transactionManager,
@@ -678,29 +605,6 @@ public class OrderWebConfig{
 	                                                 PlatformTransactionManager transactionManager){
 		return new RedisOrderNotificationPublisher(notificationEventJpaRepository, notificationStreamWriter, idGenerator,
 				jsonManager, transactionManager);
-	}
-
-	@Bean
-	OrderNotificationOutboxSweepGateway notificationOutboxSweepGateway(OrderNotificationEventJpaRepository notificationEventJpaRepository,
-	                                                                   OrderNotificationStreamWriter notificationStreamWriter,
-	                                                                   PlatformTransactionManager transactionManager){
-		return new JpaOrderNotificationOutboxSweepGateway(notificationEventJpaRepository, notificationStreamWriter,
-				transactionManager);
-	}
-
-	@Bean
-	OrderNotificationOutboxSweepUseCase notificationOutboxSweepUseCase(OrderNotificationOutboxSweepGateway notificationOutboxSweepGateway,
-	                                                                   @Value("${app.notification.outbox.grace-period}") Duration gracePeriod,
-	                                                                   @Value("${app.notification.outbox.sweep-batch-size}") int sweepBatchSize){
-		return new DefaultOrderNotificationOutboxSweepUseCase(notificationOutboxSweepGateway, gracePeriod, sweepBatchSize);
-	}
-
-	@Bean
-	@Lazy(false)
-	OrderNotificationOutboxScheduler notificationOutboxScheduler(OrderNotificationOutboxSweepUseCase notificationOutboxSweepUseCase){
-		OrderNotificationOutboxScheduler scheduler = new OrderNotificationOutboxScheduler(notificationOutboxSweepUseCase);
-		Thread.startVirtualThread(scheduler::sweep);
-		return scheduler;
 	}
 
 	@Bean
@@ -721,58 +625,6 @@ public class OrderWebConfig{
 	                                   PlatformTransactionManager transactionManager){
 		return new RedisOrderEmailPublisher(emailTriggerJpaRepository, emailStreamWriter, idGenerator, jsonManager,
 				cryptoTool, transactionManager);
-	}
-
-	@Bean
-	OrderEmailOutboxSweepGateway emailOutboxSweepGateway(OrderEmailTriggerJpaRepository emailTriggerJpaRepository,
-	                                                     OrderEmailStreamWriter emailStreamWriter,
-	                                                     CryptoTool cryptoTool,
-	                                                     PlatformTransactionManager transactionManager){
-		return new JpaOrderEmailOutboxSweepGateway(emailTriggerJpaRepository, emailStreamWriter, cryptoTool,
-				transactionManager);
-	}
-
-	@Bean
-	OrderEmailOutboxSweepUseCase emailOutboxSweepUseCase(OrderEmailOutboxSweepGateway emailOutboxSweepGateway,
-	                                                     @Value("${app.notification.email-outbox.grace-period}") Duration gracePeriod,
-	                                                     @Value("${app.notification.email-outbox.sweep-batch-size}") int sweepBatchSize){
-		return new DefaultOrderEmailOutboxSweepUseCase(emailOutboxSweepGateway, gracePeriod, sweepBatchSize);
-	}
-
-	@Bean
-	@Lazy(false)
-	OrderEmailOutboxScheduler emailOutboxScheduler(OrderEmailOutboxSweepUseCase emailOutboxSweepUseCase){
-		OrderEmailOutboxScheduler scheduler = new OrderEmailOutboxScheduler(emailOutboxSweepUseCase);
-		Thread.startVirtualThread(scheduler::sweep);
-		return scheduler;
-	}
-
-	@Bean
-	OrderAnalyticsBackfillGateway analyticsBackfillGateway(OrderJpaRepository orderJpaRepository,
-	                                                       OrderItemJpaRepository orderItemJpaRepository,
-	                                                       OrderPromotionJpaRepository orderPromotionJpaRepository,
-	                                                       LaundryServiceJpaRepository laundryServiceJpaRepository,
-	                                                       CryptoTool cryptoTool){
-		return new JpaOrderAnalyticsBackfillGateway(orderJpaRepository, orderItemJpaRepository, orderPromotionJpaRepository,
-				laundryServiceJpaRepository, cryptoTool);
-	}
-
-	@Bean
-	OrderAnalyticsBackfillUseCase analyticsBackfillUseCase(OrderAnalyticsBackfillGateway analyticsBackfillGateway,
-	                                                       OrderAnalyticsPublisher analyticsEventPublisher,
-	                                                       @Value("${app.analytics.outbox.backfill-batch-size}") int backfillBatchSize){
-		return new DefaultOrderAnalyticsBackfillUseCase(analyticsBackfillGateway, analyticsEventPublisher, backfillBatchSize);
-	}
-
-//	@Bean
-//	@Lazy(false)
-	ApplicationRunner analyticsBackfillRunner(OrderAnalyticsBackfillUseCase analyticsBackfillUseCase,
-	                                          @Value("${app.analytics.backfill.tenant-id:}") String tenantId){
-		return _ -> {
-			OrderAnalyticsBackfillResponse response = analyticsBackfillUseCase.execute(new OrderAnalyticsBackfillRequest(tenantId));
-			log.atInfo().log(() -> "Analytics backfill done: " + response.services() + " laundry service(s), " +
-					response.orders() + " order(s) published");
-		};
 	}
 
 }

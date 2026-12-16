@@ -41,19 +41,11 @@ app:
       application-key: ${APP_STORAGE_B2_APPLICATIONKEY:}
       upload-ttl: 5m
       download-ttl: 24h
-  tenant:
-    expiration:
-      # how long a tenant may stay PENDING (never confirmed) before DefaultTenantExpirationUseCase reclaims its
-      # username; @Scheduled on TenantExpirationScheduler is currently commented out (see CLAUDE.md, "The
-      # scheduler bean is @Lazy(false)"), so this cron isn't read yet, but stays alongside pending-expiry for
-      # when it is re-enabled
-      pending-expiry: 30d
-      cron: '0 0 3 * * *'
   crypto:
     # dev-only keys — anything shared/production must come from the environment
     # (APP_CRYPTO_ACTIVE_KEY_ID, APP_CRYPTO_KEYS_V1, APP_CRYPTO_BLIND_INDEX_KEY, ...); generate with `openssl rand -base64 32`
     active-key-id: v1
-    # read-through for pre-encryption plaintext rows; flip to false once the backfill profile has run
+    # read-through for pre-encryption plaintext rows; flip to false once user-tools-service's backfill profile has run
     allow-plaintext-read: true
     blind-index-key: '${APP_CRYPTO_BLIND_INDEX_KEY:wvDlYLRAI5G7K3D1HkDZTEO9cqJ6Q7vmHCiBO50YhVA=}'
     keys:
@@ -75,17 +67,6 @@ app:
       event:
         # must match analytics-service's app.analytics.stream.event.key; full stream name is key + AGGREGATE
         key: 'analytics:event:'
-    outbox:
-      # how long a CREATED (not-yet-published) analytics_events row sits before the sweeper republishes it —
-      # long enough that an in-flight afterCommit publish is never raced
-      grace-period: 2m
-      sweep-batch-size: 200
-      # @Scheduled reads this as a plain number of minutes (see AnalyticsOutboxScheduler)
-      sweep-interval-minutes: 5
-      backfill-batch-size: 500
-    backfill:
-      # only read by the analytics-backfill profile; blank means every tenant
-      tenant-id: ''
   turnstile:
     secret-key: ${TURNSTILE_SECRET_KEY:}
     verify-url: 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
