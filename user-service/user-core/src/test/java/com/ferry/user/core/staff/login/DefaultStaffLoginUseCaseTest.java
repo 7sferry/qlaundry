@@ -466,7 +466,48 @@ class DefaultStaffLoginUseCaseTest{
 				() -> useCase.execute(new StaffLoginRequest(USERNAME, null, "111111", null), presenter));
 
 		then(cacheManager).should().delete(PasswordConstant.OTP_KEY + USERNAME);
-		then(cacheManager).should().delete(LoginConstant.OTP_ATTEMPT_KEY + USERNAME_HASH);
+		then(cacheManager).should(never()).delete(LoginConstant.OTP_ATTEMPT_KEY + USERNAME_HASH);
+	}
+
+	@Test
+	void givenOtpAttemptLimitExceeded_whenSubmittingTheCorrectOtp_thenDiscardsTheOtpAndRefusesTheLogin(){
+		willReturn(Optional.of("12")).given(cacheManager).get(LoginConstant.ATTEMPT_KEY + USERNAME_HASH);
+		willReturn(Optional.of(OTP)).given(cacheManager).get(PasswordConstant.OTP_KEY + USERNAME);
+		willReturn(LoginConstant.OTP_MAX_FAILED_ATTEMPTS + 1L).given(cacheManager)
+				.increment(LoginConstant.OTP_ATTEMPT_KEY + USERNAME_HASH, PasswordConstant.OTP_DURATION);
+		willReturn(13L).given(cacheManager).increment(LoginConstant.ATTEMPT_KEY + USERNAME_HASH,
+				LoginConstant.ATTEMPT_WINDOW);
+
+		FailedToLoginException thrown = catchThrowableOfType(FailedToLoginException.class,
+				() -> useCase.execute(new StaffLoginRequest(USERNAME, null, OTP, null), presenter));
+
+		thenSoftly(softly -> {
+			softly.then(thrown.getCause()).isInstanceOf(InvalidPasswordException.class).hasMessage("otp not match");
+			softly.then(thrown.challenge()).isEqualTo(LoginChallenge.OTP);
+		});
+		then(cacheManager).should().delete(PasswordConstant.OTP_KEY + USERNAME);
+		then(cacheManager).should(never()).delete(LoginConstant.OTP_ATTEMPT_KEY + USERNAME_HASH);
+		then(gateway).shouldHaveNoInteractions();
+		then(tokenProcessor).shouldHaveNoInteractions();
+		then(presenter).shouldHaveNoInteractions();
+	}
+
+	@Test
+	void givenOtpLevelAndNoOtpCached_thenFailsWithoutCountingAnOtpAttempt(){
+		willReturn(Optional.of("8")).given(cacheManager).get(LoginConstant.ATTEMPT_KEY + USERNAME_HASH);
+		willReturn(Optional.empty()).given(cacheManager).get(PasswordConstant.OTP_KEY + USERNAME);
+		willReturn(9L).given(cacheManager).increment(LoginConstant.ATTEMPT_KEY + USERNAME_HASH,
+				LoginConstant.ATTEMPT_WINDOW);
+
+		FailedToLoginException thrown = catchThrowableOfType(FailedToLoginException.class,
+				() -> useCase.execute(new StaffLoginRequest(USERNAME, null, "730415", null), presenter));
+
+		thenSoftly(softly -> softly.then(thrown.getCause()).isInstanceOf(InvalidPasswordException.class)
+				.hasMessage("otp not match"));
+		then(cacheManager).should(never()).increment(LoginConstant.OTP_ATTEMPT_KEY + USERNAME_HASH,
+				PasswordConstant.OTP_DURATION);
+		then(cacheManager).should(never()).delete(anyString());
+		then(gateway).shouldHaveNoInteractions();
 	}
 
 	@Test
@@ -489,6 +530,8 @@ class DefaultStaffLoginUseCaseTest{
 				FULL_NAME, TENANT_ID, StaffRole.STAFF.getValue());
 		willReturn(Optional.of("7")).given(cacheManager).get(LoginConstant.ATTEMPT_KEY + USERNAME_HASH);
 		willReturn(Optional.of(OTP)).given(cacheManager).get(PasswordConstant.OTP_KEY + USERNAME);
+		willReturn(3L).given(cacheManager).increment(LoginConstant.OTP_ATTEMPT_KEY + USERNAME_HASH,
+				PasswordConstant.OTP_DURATION);
 		willReturn(Optional.of(staff)).given(gateway).findByUsername(new Username(USERNAME));
 		willReturn(REFRESH_TOKEN).given(tokenProcessor).generateRefreshToken();
 		willReturn(HASHED_REFRESH_TOKEN).given(tokenProcessor).hashToken(REFRESH_TOKEN);

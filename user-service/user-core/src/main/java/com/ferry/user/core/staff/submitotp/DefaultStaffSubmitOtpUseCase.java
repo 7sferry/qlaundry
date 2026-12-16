@@ -3,6 +3,8 @@ package com.ferry.user.core.staff.submitotp;
 import com.ferry.user.core.audit.AuthAction;
 import com.ferry.user.core.audit.AuthAuditLog;
 import com.ferry.user.core.audit.AuthResult;
+import com.ferry.user.core.staff.constant.LoginAttemptKey;
+import com.ferry.user.core.staff.constant.LoginConstant;
 import com.ferry.user.core.staff.constant.PasswordConstant;
 import com.ferry.user.core.tools.UserCacheManager;
 import com.ferry.user.domain.common.Username;
@@ -32,12 +34,22 @@ public class DefaultStaffSubmitOtpUseCase implements StaffSubmitOtpUseCase {
 			request.validate();
 			Username username = new Username(request.username());
 			String otpKey = PasswordConstant.OTP_KEY + username.value();
+			String otpAttemptKey = LoginAttemptKey.otpAttempt(LoginAttemptKey.normalize(username.value()));
 			String otp = cacheManager.get(otpKey)
 					.orElseThrow(() -> new FailedToSubmitOtpException("Invalid otp"));
+			long attempts = cacheManager.increment(otpAttemptKey, PasswordConstant.OTP_DURATION);
+			if(attempts > LoginConstant.OTP_MAX_FAILED_ATTEMPTS){
+				cacheManager.delete(otpKey);
+				throw new FailedToSubmitOtpException("Invalid otp");
+			}
 			if(!MessageDigest.isEqual(otp.getBytes(StandardCharsets.UTF_8), request.otp().getBytes(StandardCharsets.UTF_8))){
+				if(attempts == LoginConstant.OTP_MAX_FAILED_ATTEMPTS){
+					cacheManager.delete(otpKey);
+				}
 				throw new FailedToSubmitOtpException("Invalid otp");
 			}
 			cacheManager.delete(otpKey);
+			cacheManager.delete(otpAttemptKey);
 			String resetToken = generateResetToken();
 			cacheManager.set(PasswordConstant.RESET_TOKEN_KEY + username.value(), resetToken,
 					PasswordConstant.RESET_TOKEN_DURATION);

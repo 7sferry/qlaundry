@@ -4,6 +4,7 @@ import com.ferry.user.core.audit.AuthAction;
 import com.ferry.user.core.audit.AuthAuditLog;
 import com.ferry.user.core.audit.AuthResult;
 import com.ferry.user.core.notification.EmailTriggerConfig;
+import com.ferry.user.core.staff.constant.LoginAttemptKey;
 import com.ferry.user.core.staff.constant.PasswordConstant;
 import com.ferry.user.core.tools.ResponseTimeFloor;
 import com.ferry.user.core.tools.UserEmailPublisher;
@@ -113,6 +114,7 @@ class DefaultStaffForgottenPasswordUseCaseTest{
 		useCase.execute(new StaffForgottenPasswordRequest(USERNAME), presenter);
 
 		then(userCacheManager).should().set(eq(PasswordConstant.OTP_KEY + USERNAME), otpCaptor.capture(), eq(PasswordConstant.OTP_DURATION));
+		then(userCacheManager).should().delete(LoginAttemptKey.otpAttempt(USERNAME));
 		then(auditLog).should().record(AuthAction.STAFF_FORGOTTEN_PASSWORD, AuthResult.SUCCESS, USERNAME);
 		then(emailPublisher).should().publish(trigger);
 		then(presenter).should().present(responseCaptor.capture());

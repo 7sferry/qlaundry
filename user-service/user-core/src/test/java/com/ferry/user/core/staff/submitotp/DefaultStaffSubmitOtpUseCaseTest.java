@@ -3,6 +3,8 @@ package com.ferry.user.core.staff.submitotp;
 import com.ferry.user.core.audit.AuthAction;
 import com.ferry.user.core.audit.AuthAuditLog;
 import com.ferry.user.core.audit.AuthResult;
+import com.ferry.user.core.staff.constant.LoginAttemptKey;
+import com.ferry.user.core.staff.constant.LoginConstant;
 import com.ferry.user.core.staff.constant.PasswordConstant;
 import com.ferry.user.core.tools.UserCacheManager;
 import com.ferry.user.domain.staff.submitotp.FailedToSubmitOtpException;
@@ -15,6 +17,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Duration;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -33,6 +36,8 @@ class DefaultStaffSubmitOtpUseCaseTest{
 
 	private static final String USERNAME = "sitiotpuser";
 	private static final String OTP = "998877";
+	private static final String OTP_KEY = PasswordConstant.OTP_KEY + USERNAME;
+	private static final String OTP_ATTEMPT_KEY = LoginAttemptKey.otpAttempt(USERNAME);
 
 	@Mock
 	UserCacheManager cacheManager;
@@ -67,36 +72,73 @@ class DefaultStaffSubmitOtpUseCaseTest{
 
 	@Test
 	void givenNoOtpCached_thenThrowsFailedToSubmitOtpExceptionWithInvalidOtpMessage(){
-		willReturn(Optional.empty()).given(cacheManager).get(PasswordConstant.OTP_KEY + USERNAME);
+		willReturn(Optional.empty()).given(cacheManager).get(OTP_KEY);
 
 		FailedToSubmitOtpException thrown = catchThrowableOfType(FailedToSubmitOtpException.class,
 				() -> useCase.execute(new StaffSubmitOtpRequest(USERNAME, OTP), presenter));
 
 		thenSoftly(softly -> softly.then(thrown.getMessage()).isEqualTo("Invalid otp"));
-		then(cacheManager).should(never()).delete(any());
+		then(cacheManager).should(never()).increment(anyString(), any(Duration.class));
+		then(cacheManager).should(never()).delete(anyString());
 		then(presenter).shouldHaveNoInteractions();
 	}
 
 	@Test
-	void givenOtpMismatch_thenThrowsFailedToSubmitOtpExceptionWithInvalidOtpMessage(){
-		willReturn(Optional.of("112233")).given(cacheManager).get(PasswordConstant.OTP_KEY + USERNAME);
+	void givenOtpMismatchBelowTheAttemptLimit_thenThrowsInvalidOtpAndKeepsTheOtp(){
+		willReturn(Optional.of("112233")).given(cacheManager).get(OTP_KEY);
+		willReturn(1L).given(cacheManager).increment(OTP_ATTEMPT_KEY, PasswordConstant.OTP_DURATION);
 
 		FailedToSubmitOtpException thrown = catchThrowableOfType(FailedToSubmitOtpException.class,
 				() -> useCase.execute(new StaffSubmitOtpRequest(USERNAME, OTP), presenter));
 
 		then(auditLog).should().record(AuthAction.STAFF_SUBMIT_OTP, AuthResult.FAILURE, USERNAME);
 		thenSoftly(softly -> softly.then(thrown.getMessage()).isEqualTo("Invalid otp"));
-		then(cacheManager).should(never()).delete(any());
+		then(cacheManager).should(never()).delete(anyString());
 		then(presenter).shouldHaveNoInteractions();
 	}
 
 	@Test
-	void givenValidOtp_thenDeletesOtpGeneratesResetTokenAndPresentsResponse(){
-		willReturn(Optional.of(OTP)).given(cacheManager).get(PasswordConstant.OTP_KEY + USERNAME);
+	void givenOtpMismatchOnTheLastAllowedAttempt_thenThrowsInvalidOtpAndDeletesTheOtp(){
+		willReturn(Optional.of("445566")).given(cacheManager).get(OTP_KEY);
+		willReturn((long) LoginConstant.OTP_MAX_FAILED_ATTEMPTS).given(cacheManager)
+				.increment(OTP_ATTEMPT_KEY, PasswordConstant.OTP_DURATION);
+
+		FailedToSubmitOtpException thrown = catchThrowableOfType(FailedToSubmitOtpException.class,
+				() -> useCase.execute(new StaffSubmitOtpRequest(USERNAME, OTP), presenter));
+
+		then(cacheManager).should().delete(OTP_KEY);
+		then(cacheManager).should(never()).delete(OTP_ATTEMPT_KEY);
+		then(auditLog).should().record(AuthAction.STAFF_SUBMIT_OTP, AuthResult.FAILURE, USERNAME);
+		thenSoftly(softly -> softly.then(thrown.getMessage()).isEqualTo("Invalid otp"));
+		then(presenter).shouldHaveNoInteractions();
+	}
+
+	@Test
+	void givenTheAttemptLimitIsExceeded_whenSubmittingTheCorrectOtp_thenThrowsInvalidOtpAndDeletesTheOtp(){
+		willReturn(Optional.of(OTP)).given(cacheManager).get(OTP_KEY);
+		willReturn(LoginConstant.OTP_MAX_FAILED_ATTEMPTS + 1L).given(cacheManager)
+				.increment(OTP_ATTEMPT_KEY, PasswordConstant.OTP_DURATION);
+
+		FailedToSubmitOtpException thrown = catchThrowableOfType(FailedToSubmitOtpException.class,
+				() -> useCase.execute(new StaffSubmitOtpRequest(USERNAME, OTP), presenter));
+
+		then(cacheManager).should().delete(OTP_KEY);
+		then(cacheManager).should(never()).delete(OTP_ATTEMPT_KEY);
+		then(cacheManager).should(never()).set(anyString(), any(Object.class), any(Duration.class));
+		then(auditLog).should().record(AuthAction.STAFF_SUBMIT_OTP, AuthResult.FAILURE, USERNAME);
+		thenSoftly(softly -> softly.then(thrown.getMessage()).isEqualTo("Invalid otp"));
+		then(presenter).shouldHaveNoInteractions();
+	}
+
+	@Test
+	void givenValidOtp_thenDeletesOtpAndAttemptsGeneratesResetTokenAndPresentsResponse(){
+		willReturn(Optional.of(OTP)).given(cacheManager).get(OTP_KEY);
+		willReturn(2L).given(cacheManager).increment(OTP_ATTEMPT_KEY, PasswordConstant.OTP_DURATION);
 
 		useCase.execute(new StaffSubmitOtpRequest(USERNAME, OTP), presenter);
 
-		then(cacheManager).should().delete(PasswordConstant.OTP_KEY + USERNAME);
+		then(cacheManager).should().delete(OTP_KEY);
+		then(cacheManager).should().delete(OTP_ATTEMPT_KEY);
 		then(auditLog).should().record(AuthAction.STAFF_SUBMIT_OTP, AuthResult.SUCCESS, USERNAME);
 		then(cacheManager).should().set(eq(PasswordConstant.RESET_TOKEN_KEY + USERNAME), resetTokenCaptor.capture(),
 				eq(PasswordConstant.RESET_TOKEN_DURATION));

@@ -163,23 +163,21 @@ public class DefaultStaffLoginUseCase implements StaffLoginUseCase{
 
 	private void verifyOtp(StaffLoginRequest request, Username username, String subject){
 		String otpKey = PasswordConstant.OTP_KEY + username.value();
-		boolean valid = cacheManager.get(otpKey)
-				.map(expected -> MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
-						request.otp().getBytes(StandardCharsets.UTF_8)))
-				.orElse(false);
-		if(!valid){
-			registerFailedOtp(subject, otpKey);
+		String expected = cacheManager.get(otpKey)
+				.orElseThrow(() -> new InvalidPasswordException("otp not match"));
+		long attempts = cacheManager.increment(LoginAttemptKey.otpAttempt(subject), PasswordConstant.OTP_DURATION);
+		if(attempts > LoginConstant.OTP_MAX_FAILED_ATTEMPTS){
+			cacheManager.delete(otpKey);
+			throw new InvalidPasswordException("otp not match");
+		}
+		if(!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+				request.otp().getBytes(StandardCharsets.UTF_8))){
+			if(attempts == LoginConstant.OTP_MAX_FAILED_ATTEMPTS){
+				cacheManager.delete(otpKey);
+			}
 			throw new InvalidPasswordException("otp not match");
 		}
 		cacheManager.delete(otpKey);
-	}
-
-	private void registerFailedOtp(String subject, String otpKey){
-		long failures = cacheManager.increment(LoginAttemptKey.otpAttempt(subject), PasswordConstant.OTP_DURATION);
-		if(failures >= LoginConstant.OTP_MAX_FAILED_ATTEMPTS){
-			cacheManager.delete(otpKey);
-			cacheManager.delete(LoginAttemptKey.otpAttempt(subject));
-		}
 	}
 
 	private long registerFailedAttempt(String subject){

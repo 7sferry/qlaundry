@@ -4,6 +4,7 @@ import com.ferry.user.core.audit.AuthAction;
 import com.ferry.user.core.audit.AuthAuditLog;
 import com.ferry.user.core.audit.AuthResult;
 import com.ferry.user.core.notification.EmailTriggerConfig;
+import com.ferry.user.core.staff.constant.LoginAttemptKey;
 import com.ferry.user.core.staff.constant.PasswordConstant;
 import com.ferry.user.core.tools.UserEmailPublisher;
 import com.ferry.user.core.tools.UserCacheManager;
@@ -56,6 +57,7 @@ public class DefaultStaffForgottenPasswordUseCase implements StaffForgottenPassw
 				String otp = String.format("%06d", PasswordConstant.getRandom().nextInt(0, 1_000_000));
 				userCacheManager.set(PasswordConstant.OTP_KEY + username.value(), otp,
 						PasswordConstant.OTP_DURATION);
+				userCacheManager.delete(LoginAttemptKey.otpAttempt(LoginAttemptKey.normalize(username.value())));
 				ForgottenPasswordOtp payload = new ForgottenPasswordOtp(request.username(), otp);
 				Email recipient = new Email(email.email());
 				EmailTriggerConfig config = new EmailTriggerConfig(payload, email.staffId(),
